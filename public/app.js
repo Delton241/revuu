@@ -519,7 +519,14 @@ function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
  if(page==='channel')id=route.slice(8)
- $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+[['explore','Explorer','compass'],['lists','Listes','list'],['feed','Activité','activity']].map(([k,l,ic])=>b(k,icon(ic)+esc(l),page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre… (/)" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+[['explore','Explorer','compass'],['lists','Listes','list'],['feed','Activité','activity']].map(([k,l,ic])=>b(k,icon(ic)+esc(l),page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Rechercher…" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ const mnav=$('#mnav')
+ if(mnav)mnav.innerHTML=
+  b('home',icon('home')+'<span>Accueil</span>',!page||page==='home'?'selected':'')+
+  b('explore',icon('compass')+'<span>Explorer</span>',page==='explore'||page==='channel'?'selected':'')+
+  b('pick',icon('plus'),'mnav-add','Journaliser')+
+  b('lists',icon('list')+'<span>Listes</span>',page==='lists'||page==='list'?'selected':'')+
+  b('feed',icon('activity')+'<span>Activité</span>',page==='feed'?'selected':'')
  bindQuickSearch()
  clearInterval(heroTimer)
  if(page==='explore'||page==='channel'){
