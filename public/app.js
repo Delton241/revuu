@@ -421,7 +421,6 @@ function render(){
  main.innerHTML=l?title(l.value,'<div class="line">'+btn('share/list/'+id,'share-2','','square','Partager cette liste')+(l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+'</div>')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
  }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel)))+'</section>'
  else if(page==='video'&&id){
-  main.innerHTML=skeletonGrid(4)
   renderVideoPage(id,request)
  }
  else{
@@ -451,18 +450,7 @@ function startHeroAuto(){
   icons()
  },7000)
 }
-async function renderVideoPage(id,reqId){
- let v=V(id),related=[]
- try{
-  const r=await fetch('/api/video/'+encodeURIComponent(id))
-  if(r.ok){
-   const d=await r.json()
-   addIndex(d.video);d.related?.forEach(addIndex)
-   v=d.video;related=d.related||[]
-  }
- }catch{}
- if(reqId!==requestNumber)return
- if(!v){main.innerHTML=empty('Vidéo introuvable.')+credit;return}
+function drawVideoPage(v,related=[]){
  const avg=average(v.id)
  const heartsOf=k=>people.filter(p=>p.hearts.includes(k)).length
  const vidLogs=flat('logs').filter(l=>l.id===v.id).sort((a,b)=>heartsOf(b.key)-heartsOf(a.key)||b.time-a.time)
@@ -476,15 +464,32 @@ async function renderVideoPage(id,reqId){
  '<h1>'+esc(v.title)+'</h1>'+
  '<div class="video-meta-bar">'+channel(v)+(v.dur?'<span>· '+esc(v.dur)+'</span>':'')+(v.subscribers?'<span>· '+numberFR(v.subscribers)+' abonnés</span>':'')+'</div>'+
  '<h3>Journal et critiques ('+vidLogs.length+')</h3>'+reviews(vidLogs)+
- (related.length?'<h3 class="related-title">Autres vidéos de '+esc(v.channel)+'</h3><div class="related-grid">'+related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>':'')+
- '</div><aside class="video-panel">'+
- '<div class="panel-rating"><div><strong>'+(avg?'★ '+avg.toFixed(2):'—')+'</strong><span> '+(avg?'/ 5':'Pas encore notée')+'</span></div><span>'+ratings.length+' note'+(ratings.length>1?'s':'')+'</span></div>'+
+ '<div id="related-vids">'+(related.length?'<h3 class="related-title">Autres vidéos de '+esc(v.channel)+'</h3><div class="related-grid">'+related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>':'')+'</div>'+
+ '</div><div class="video-panel">'+
+ '<div class="panel-rating"><div><strong>'+(avg?'★ '+avg.toFixed(2):'—')+'</strong><span>'+(avg?'/ 5':'Pas encore notée')+'</span></div><span>'+ratings.length+' note'+(ratings.length>1?'s':'')+'</span></div>'+
  (ratings.length?'<div class="mini-hist">'+dist.map((n,i)=>'<i title="★ '+((i+1)/2)+' : '+n+'" style="height:'+Math.max(6,Math.round(n*100/maxD))+'%"></i>').join('')+'</div>':'')+
  logCta+
  '<div class="panel-grid">'+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active':'')).join('')+'</div>'+
  '<div class="line">'+btn('choose/'+v.id,'list-plus','Liste','glass full')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div>'+
- '</aside></div></section>'+credit
+ '</div></div></section>'+credit
  icons()
+}
+async function renderVideoPage(id,reqId){
+ const cached=V(id)
+ if(cached)drawVideoPage(cached)
+ else main.innerHTML=skeletonGrid(4)
+ try{
+  const r=await fetch('/api/video/'+encodeURIComponent(id))
+  if(reqId!==requestNumber)return
+  if(!r.ok){if(!cached)main.innerHTML=empty('Vidéo introuvable.')+credit;return}
+  const d=await r.json()
+  addIndex(d.video);d.related?.forEach(addIndex)
+  if(!cached)drawVideoPage(d.video,d.related||[])
+  else if(d.related?.length){
+   const box=$('#related-vids')
+   if(box)box.innerHTML='<h3 class="related-title">Autres vidéos de '+esc(d.video.channel)+'</h3><div class="related-grid">'+d.related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>'
+  }
+ }catch{if(!cached&&reqId===requestNumber)main.innerHTML=empty('Vidéo indisponible.')+credit}
 }
 function video(v){go('video/'+v.id)}
 function form(name,label,html,action='Enregistrer'){
