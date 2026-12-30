@@ -755,6 +755,11 @@ section{margin:34px 0 42px}
 }
 .profile-hero>*:not(.profile-banner-bg){position:relative;z-index:1}
 .profile-avatar{border:1px solid var(--border-strong);box-shadow:none}
+.profile-social-row{display:flex;align-items:center;gap:8px;margin-top:8px;font-size:13px;color:var(--muted)}
+.p-soc-link{color:var(--muted);font-weight:600;gap:4px}
+.p-soc-link b{color:#f4f4f6;font-weight:800}
+.p-soc-link:hover,.p-soc-link:hover b{color:var(--accent)}
+@media(max-width:850px){.profile-social-row{justify-content:center}}
 .profile-kpis{border-top-color:#222228}
 .profile-kpis>div+div::before{background:#222228}
 .profile-tabs{border-bottom-color:#222228}

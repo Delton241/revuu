@@ -548,17 +548,22 @@ function badgesShowcase(p){
   all.map(x=>'<div class="badge-card'+(x.done?' unlocked':'')+'" style="--bc:'+x.color+'"><div class="badge-ico">'+icon(x.ico)+'</div><div class="badge-body"><b>'+esc(x.name)+'</b><span>'+esc(x.desc)+'</span>'+(x.done?'<em class="badge-done">'+icon('check')+' Débloqué</em>':'<div class="badge-prog"><div class="badge-bar"><i style="width:'+x.pct+'%"></i></div><small>'+Math.min(x.cur,x.max)+(x.unit||'')+' / '+x.max+(x.unit||'')+'</small></div>')+'</div></div>').join('')+
  '</div></div>'
 }
+function memberCard(u){
+ return '<div class="member-card">'+b('profile/'+u.id,'<div class="avatar">'+avatarContent(u)+'</div><div class="mc-info"><b>'+esc(u.name)+plusTag(u)+'</b><span>'+u.logs.length+' entrée'+(u.logs.length>1?'s':'')+' · '+u.seen.length+' vue'+(u.seen.length>1?'s':'')+'</span></div>','mc-link')+(u!==me?btn('follow/'+u.id,me.follow.includes(u.id)?'check':'user-plus',me.follow.includes(u.id)?'Suivi':'Suivre',me.follow.includes(u.id)?'chip':'primary'):'')+'</div>'
+}
 function profile(p,tab=''){
  const own=p===me,logs=flat('logs').filter(l=>l.user===p),ratings=logs.filter(l=>l.rating)
  const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
  const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):allIds.map(V).filter(Boolean).reduce((s,v)=>s+mins(v),0)
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
- const followers=people.filter(u=>u.follow.includes(p.id)).length
+ const followersList=people.filter(u=>u.id&&u.follow.includes(p.id))
+ const followingUsers=p.follow.map(P).filter(Boolean)
+ const followers=followersList.length
  const aff=!own&&!isGuest()?affinityBetween(me,p):null
  const plusAction=authInfo.stripe?(me.plus?btn('stripe-portal','crown','Revuu+','plus-btn active','Gérer mon abonnement'):btn('plusinfo','crown','Revuu+','plus-btn','Découvrir Revuu+ (1,99 €/mois)')):''
  const actions=own
   ?btn('edit','pencil','Modifier','glass')+btn('rewind/'+p.id+'/month/0','sparkles','Rewind','chip')+plusAction+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+(authInfo.enabled&&authInfo.email?btn('logout','log-out','','square','Déconnexion'):'')
-  :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
+  :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre',me.follow.includes(p.id)?'glass':'primary')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
  const tabs=[
   ['','Favoris',p.fav.length],
   ['logs','Journal',logs.length],
@@ -567,7 +572,8 @@ function profile(p,tab=''){
   ['likes','J’aime',p.likes.length],
   ['lists','Listes',p.lists.length],
   ['stats','Stats',0],
-  ['follow','Suivis',p.follow.length+p.channels.length]
+  ['follow','Abonnements',followingUsers.length+p.channels.length],
+  ['followers','Abonnés',followers]
  ]
  let favBlock=''
  if(!tab){
@@ -582,16 +588,26 @@ function profile(p,tab=''){
    badgesShowcase(p)+
    title('Activité récente')+(logs.length?reviews(logs.slice(0,5)):(own?'<div class="empty-cta"><p>Ton journal est encore vide.</p><div class="line wrap">'+btn('quickrate','zap','Notation rapide','primary')+btn('explore','compass','Explorer','glass')+'</div></div>':empty('Aucune entrée pour le moment.')))
  }
+ const followBlock=()=>{
+  const suggestions=own&&!followingUsers.length?people.filter(u=>u.id&&u!==me).sort((a,b)=>b.logs.length-a.logs.length||b.seen.length-a.seen.length).slice(0,6):[]
+  return (followingUsers.length?'<h3 style="margin:0 0 12px;font-size:15px;color:var(--muted)">Membres suivis ('+followingUsers.length+')</h3><div class="top-members">'+followingUsers.map(memberCard).join('')+'</div>':'')+
+   (p.channels.length?'<h3 style="margin:18px 0 10px;font-size:15px;color:var(--muted)">Chaînes suivies ('+p.channels.length+')</h3><div class="line wrap">'+p.channels.map(ch=>b('channel/'+ch,icon('tv')+esc(ch),'chip')).join('')+'</div>':'')+
+   (!followingUsers.length&&!p.channels.length?empty('Aucun abonnement pour le moment.'):'')+
+   (suggestions.length?'<h3 style="margin:22px 0 12px;font-size:15px;color:var(--muted)">Membres à découvrir</h3><div class="top-members">'+suggestions.map(memberCard).join('')+'</div>':'')
+ }
+ const followersBlock=()=>followersList.length?'<div class="top-members">'+followersList.map(memberCard).join('')+'</div>':empty('Aucun abonné pour le moment.')
  const content=tab==='logs'?reviews(logs)
   :tab==='lists'?lists(flat('lists').filter(l=>l.user===p))
-  :tab==='follow'?(p.follow.length||p.channels.length?'<div class="line wrap">'+p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' ')+'</div>':empty('Aucun abonnement pour le moment.'))
+  :tab==='follow'?followBlock()
+  :tab==='followers'?followersBlock()
   :tab==='stats'?statsView(p,logs,ratings)
   :tab?grid(from(p[tab]||[]))
   :favBlock
  const rwBanner=own&&window.RevuuRewind?RevuuRewind.eventBanner(p,{icon,btn}):''
  const pStyle=p.accent?' style="--p-accent:'+esc(p.accent)+'"':''
  const pBanner=p.banner?'<div class="profile-banner-bg"><img src="https://i.ytimg.com/vi/'+esc(p.banner)+'/hqdefault.jpg" alt=""></div>':''
- return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ const socialRow='<div class="profile-social-row">'+b('profile/'+p.id+'/followers','<b>'+numberFR(followers)+'</b> abonné'+(followers>1?'s':''),'p-soc-link')+'<span>·</span>'+b('profile/'+p.id+'/follow','<b>'+numberFR(followingUsers.length)+'</b> abonnement'+(followingUsers.length>1?'s':''),'p-soc-link')+'</div>'
+ return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
  '<div class="profile-kpis"><div><b>'+numberFR(p.seen.length)+'</b><span>Vues</span></div><div><b>'+numberFR(p.logs.length)+'</b><span>Journal</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(followers))+'</b><span>'+(avg?'Moyenne':'Abonné'+(followers>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
