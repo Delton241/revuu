@@ -152,6 +152,13 @@ app.post('/api/proposals/review',(req,res)=>{
  if(!changed)return res.sendStatus(404)
  res.json(db.prepare('SELECT handle,created,state FROM proposals ORDER BY created DESC').all())
 })
+app.get('/api/video/:id',(req,res)=>{
+ spotlight.load()
+ const v=library.find(req.params.id)
+ if(!v)return res.sendStatus(404)
+ const related=library.sample(v.channel).filter(x=>x.id!==v.id).slice(0,4).map(spotlight.decorate)
+ res.json({video:spotlight.decorate(v),related})
+})
 app.get('/api/channel',(req,res)=>{
  const info=library.channelStats(req.query.name,req.user,rows('profiles'))
  if(!info)return res.sendStatus(404)

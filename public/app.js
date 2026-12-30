@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
-let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,cloud:false,google:false,stripe:false,email:''}
+let me,people,vids,hero=0,mode='',filter='',theme='',sort='',listSort='recent',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,cloud:false,google:false,stripe:false,email:''}
 const guestProfile=()=>({id:'',name:'',bio:'',seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]})
 const isGuest=()=>Boolean(authInfo.cloud&&!authInfo.email)
 function requireAuth(msg='Connecte-toi ou crée un compte gratuit pour noter, journaliser et créer des listes.'){
@@ -86,8 +86,11 @@ function home(){
  const activeHero=heroList.length?heroList:vids.slice(0,4)
  let v=activeHero[hero%activeHero.length]
  const onboard=!isGuest()&&me.seen.length<5?'<div class="onboard-bar"><div><b>Qu’as-tu pensé de ces vidéos ?</b><span>Note quelques vidéos cultes en 1 clic pour lancer ton profil et tes stats.</span></div>'+btn('quickrate','zap','Notation rapide','primary')+'</div>':(isGuest()?'<div class="onboard-bar"><div><b>Rejoins la bêta Revuu</b><span>Crée un compte gratuit pour noter tes vidéos, tenir ton journal et générer ton Rewind.</span></div>'+btn('auth/signup','user-plus','Créer un compte','primary')+'</div>':'')
+ const myLater=!isGuest()&&me.later.length?title('Ta liste À voir',btn('profile/'+me.id+'/later','arrow-up-right','Tout voir ('+me.later.length+')','link'))+grid(from(me.later.slice(0,5)))+'</section>':''
+ const friendLogs=!isGuest()?flat('logs').filter(l=>l.user!==me&&(me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel))).slice(0,4):[]
+ const friendsBlock=friendLogs.length?title('Vu récemment par tes abonnements',btn('feed/follow','arrow-up-right','Voir l’activité','link'))+reviews(friendLogs)+'</section>':''
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
- onboard+
+ onboard+myLater+friendsBlock+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
  themeStrip()+
  showcase('rising',ranking)+showcase('talent',ranking)+
@@ -108,7 +111,7 @@ function channelHeader(c,info){
  (info.subscribers?'<span title="Relevé du '+esc(info.asOf||'')+'">'+numberFR(info.subscribers)+' abonnés</span>':'')+
  (tierInfo?'<span class="tier-badge '+info.tier+'">'+icon(tierInfo[2])+tierInfo[0]+'</span>':'')+
  '<a class="yt-link" href="https://www.youtube.com/channel/'+esc(info.channelId)+'" target="_blank" rel="noopener">'+icon('external-link')+'YouTube</a></div></div>'+
- '<div class="channel-actions">'+subBtn+'</div></div>'+
+ '<div class="channel-actions line">'+subBtn+btn('share/channel/'+c,'share-2','','square','Partager cette chaîne')+'</div></div>'+
  (info.desc?'<p class="channel-desc">'+esc(info.desc)+'</p>':'')+
  (info.themes.length?'<div class="line wrap channel-themes">'+info.themes.map(id=>b('theme/'+id,esc(themeLabel(id)),'chip')).join('')+'</div>':'')+
  '<div class="channel-stats">'+
@@ -382,7 +385,7 @@ function profile(p,tab=''){
  const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):allIds.map(V).filter(Boolean).reduce((s,v)=>s+mins(v),0)
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
  const followers=people.filter(u=>u.follow.includes(p.id)).length
- return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary'))+'</div></div></div>'+
+ return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary'))+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+'</div></div></div>'+
  '<div class="line wrap">'+Object.entries({'':'Favoris',seen:'Vues',later:'À voir',likes:'J’aime',logs:'Journal',lists:'Listes',stats:'Statistiques',follow:'Abonnements'}).map(([k,l])=>chip('profile/'+p.id+'/'+k,l,k===tab)).join('')+'</div>'+
  (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
 }
@@ -392,7 +395,8 @@ function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
  if(page==='channel')id=route.slice(8)
- $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre…" name="query" value="'+esc(q)+'"></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre… (/)" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ bindQuickSearch()
  if(page==='explore'||page==='channel'){
  main.innerHTML=empty('Recherche en cours…')
  explore(page==='channel'?id:'',request).catch(()=>{if(request===requestNumber)main.innerHTML=empty('Recherche indisponible. Actualise la page.')})
@@ -401,11 +405,20 @@ function render(){
   const target=id?P(id):(isGuest()?null:me)
   main.innerHTML=target?profile(target,tab):'<section class="onboard-bar"><div><b>Connexion requise</b><span>Connecte-toi ou crée un compte gratuit pour accéder à ton profil, ton journal et tes statistiques.</span></div><div class="line">'+btn('auth/login','log-in','Se connecter','glass')+btn('auth/signup','user-plus','Créer un compte','primary')+'</div></section>'
  }
- else if(page==='lists')main.innerHTML=title('Listes',btn('create','plus','Créer une liste','primary'))+lists(flat('lists'))+'</section>'
+ else if(page==='lists'){
+  const allLists=flat('lists')
+  const heartsOf=k=>people.filter(p=>p.hearts.includes(k)).length
+  if(listSort==='top')allLists.sort((a,b)=>heartsOf(b.key)-heartsOf(a.key)||b.time-a.time)
+  main.innerHTML=title('Listes','<div class="line">'+chip('listsort/recent','Récentes',listSort==='recent')+chip('listsort/top','Populaires',listSort==='top')+btn('create','plus','Créer une liste','primary')+'</div>')+lists(allLists)+'</section>'
+ }
  else if(page==='list'){
  let l=flat('lists').find(x=>x.key===id)
- main.innerHTML=l?title(l.value,l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
- }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id).channel)))+'</section>'
+ main.innerHTML=l?title(l.value,'<div class="line">'+btn('share/list/'+id,'share-2','','square','Partager cette liste')+(l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+'</div>')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
+ }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel)))+'</section>'
+ else if(page==='video'&&id){
+  main.innerHTML=home()
+  openVideoById(id)
+ }
  else main.innerHTML=home()
  main.insertAdjacentHTML('beforeend',credit)
  icons()
@@ -415,10 +428,31 @@ function modal(html){
  if(!dlg.open)dlg.showModal()
  dlg.scrollTop=0;icons()
 }
+async function openVideoById(id){
+ let v=V(id)
+ if(!v){
+  const r=await fetch('/api/video/'+encodeURIComponent(id)).catch(()=>null)
+  if(!r||!r.ok)return notify('Vidéo introuvable.')
+  const d=await r.json()
+  addIndex(d.video)
+  d.related?.forEach(addIndex)
+  v=d.video
+ }
+ dlg.dataset.video=v.id
+ video(v)
+}
 function video(v){
  let avg=average(v.id)
+ const heartsOf=k=>people.filter(p=>p.hearts.includes(k)).length
+ const vidLogs=flat('logs').filter(l=>l.id===v.id).sort((a,b)=>heartsOf(b.key)-heartsOf(a.key)||b.time-a.time)
  modal('<div class="poster">'+img(v,true)+'<a href="https://youtu.be/'+v.id+'" target="_blank" rel="noopener">'+icon('play')+' YouTube</a></div><h2>'+esc(v.title)+'</h2>'+channel(v)+' · '+esc(v.dur||'YouTube')+' · '+(avg?'★ '+avg.toFixed(2)+'/5':'Pas encore notée')+
- '<div class="line wrap">'+btn('log/'+v.id,'star','Noter / écrire','primary')+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active chip':'chip')).join('')+btn('choose/'+v.id,'list-plus','Liste','chip')+'</div><h3>Journal et critiques</h3>'+reviews(flat('logs').filter(l=>l.id===v.id)))
+ '<div class="line wrap">'+btn('log/'+v.id,'star','Noter / écrire','primary')+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active chip':'chip')).join('')+btn('choose/'+v.id,'list-plus','Liste','chip')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div><h3>Journal et critiques</h3>'+reviews(vidLogs)+'<div id="related-vids"></div>')
+ fetch('/api/video/'+encodeURIComponent(v.id)).then(r=>r.ok?r.json():null).then(d=>{
+  const box=$('#related-vids')
+  if(!box||dlg.dataset.video!==v.id||!d?.related?.length)return
+  d.related.forEach(addIndex)
+  box.innerHTML='<h3 class="related-title">Autres vidéos de '+esc(v.channel)+'</h3><div class="related-grid">'+d.related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>'
+ }).catch(()=>{})
 }
 function form(name,label,html,action='Enregistrer'){
  modal('<form id="'+name+'"><h2>'+esc(label)+'</h2>'+html+'<button type="submit" class="primary">'+action+'</button></form>')
@@ -461,7 +495,15 @@ async function act(path){
  if(op==='turn'){offsets[id]++;return render()}
  if(op==='explain')return modal('<h2>Comment les chaînes sont choisies</h2><p>Le classement compte les vidéos journalisées sur Revuu ces 30 derniers jours. Revoir la même vidéo plusieurs fois ne compte qu’une fois par membre.</p><p>Une chaîne entre au classement dès que trois membres différents ont enregistré au moins une de ses vidéos. Sa vidéo la plus journalisée la représente.</p><p>En attendant, Découverte présente une sélection quotidienne de chaînes indépendantes. La flèche permet de découvrir les suivantes.</p><p>Les seuils utilisent les derniers relevés disponibles. Les compteurs peuvent être arrondis ou avoir évolué. Les chaînes sans relevé restent dans Explorer.</p>')
  if(op==='close')return dlg.close()
- if(op==='video'&&v)return video(v)
+ if(op==='video'&&id)return openVideoById(id)
+ if(op==='listsort'){listSort=id||'recent';return render()}
+ if(op==='share'){
+  const target=path.slice(6)
+  const url=location.origin+'/#'+encodeURIComponent(target).replaceAll('%2F','/')
+  if(navigator.share){navigator.share({title:'Revuu',url}).catch(()=>{})}
+  else{navigator.clipboard?.writeText(url).catch(()=>{});notify('Lien copié !')}
+  return
+ }
  if(op==='log'){if(requireAuth('Connecte-toi pour noter ou écrire une critique.'))return;return log(v,key)}
  if(op==='rate'){stars=stars===+id?0:+id;return rate()}
  if(op==='slide'){hero=+id;return render()}
@@ -718,17 +760,57 @@ async function submit(f){
  else if(f.id==='log')notify('Ajouté au journal')
  else if(f.id==='reply'&&dlg.dataset.video)video(V(dlg.dataset.video))
 }
+let qsTimer,qsSeq=0
+function bindQuickSearch(){
+ const inp=$('#search input'),box=$('#quick-search')
+ if(!inp||!box)return
+ inp.oninput=()=>{
+  clearTimeout(qsTimer)
+  const val=inp.value.trim()
+  if(val.length<2){box.innerHTML='';box.classList.remove('open');return}
+  const cur=++qsSeq
+  qsTimer=setTimeout(async()=>{
+   try{
+    const d=await (await fetch('/api/search?'+new URLSearchParams({q:val,page:0}))).json()
+    if(cur!==qsSeq)return
+    d.results.forEach(addIndex)
+    const users=people.filter(p=>norm(p.name).includes(norm(val))).slice(0,2)
+    const chans=d.channels.filter(c=>norm(c).includes(norm(val))).slice(0,3)
+    const vs=d.results.slice(0,5)
+    if(!users.length&&!chans.length&&!vs.length){
+     box.innerHTML='<p class="qs-empty">Aucun résultat pour « '+esc(val)+' »</p>'
+    }else{
+     box.innerHTML=
+      (users.length?'<div class="qs-group"><label>Membres</label>'+users.map(p=>b('profile/'+p.id,avatarContent(p)+'<span>'+esc(p.name)+'</span>','qs-item qs-user')).join('')+'</div>':'')+
+      (chans.length?'<div class="qs-group"><label>Chaînes</label>'+chans.map(c=>b('channel/'+c,icon('tv')+'<span>'+esc(c)+'</span>','qs-item')).join('')+'</div>':'')+
+      (vs.length?'<div class="qs-group"><label>Vidéos</label>'+vs.map(v=>b('video/'+v.id,img(v)+'<div><b>'+esc(v.title)+'</b><small>'+esc(v.channel)+(v.dur?' · '+esc(v.dur):'')+'</small></div>','qs-item qs-vid')).join('')+'</div>':'')+
+      b('qs-all/'+val,'Voir les '+d.total.toLocaleString('fr-FR')+' résultats →','qs-more')
+    }
+    box.classList.add('open');icons()
+   }catch{}
+  },200)
+ }
+}
 document.onclick=e=>{
+ if(!e.target.closest('#search'))$('#quick-search')?.classList.remove('open')
  let a=e.target.closest('[data-act]')?.dataset.act
  if(!a)return
  e.preventDefault()
+ if(a.startsWith('qs-all/')){q=a.slice(7);$('#quick-search')?.classList.remove('open');return go('explore')}
+ $('#quick-search')?.classList.remove('open')
  if(!dlg.open)dlg.dataset.video=''
  if(a.startsWith('video/'))dlg.dataset.video=a.split('/')[1]
  act(a).catch(()=>notify('Action impossible, recharge la page.'))
 }
-document.onsubmit=e=>{e.preventDefault();submit(e.target).catch(()=>notify('Enregistrement impossible.'))}
+document.onsubmit=e=>{e.preventDefault();$('#quick-search')?.classList.remove('open');submit(e.target).catch(()=>notify('Enregistrement impossible.'))}
 onhashchange=()=>{dlg.close();render()}
-document.onkeydown=e=>{if(e.key==='Escape')dlg.close()}
+document.onkeydown=e=>{
+ if(e.key==='Escape'){dlg.close();$('#quick-search')?.classList.remove('open')}
+ if(e.key==='/'&&!dlg.open&&!/INPUT|TEXTAREA/.test(document.activeElement?.tagName||'')){
+  e.preventDefault();$('#search input')?.focus()
+ }
+}
+if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
 async function init(){
  if(location.hash.includes('access_token=')){
   const hp=new URLSearchParams(location.hash.slice(1))

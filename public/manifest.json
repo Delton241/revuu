@@ -1,0 +1,18 @@
+{
+  "name": "Revuu — Le journal du YouTube francophone",
+  "short_name": "Revuu",
+  "description": "Note, critique et organise tes vidéos YouTube préférées. 100 % indépendant et sans publicité.",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#101113",
+  "theme_color": "#101113",
+  "lang": "fr",
+  "icons": [
+    {
+      "src": "/avatars/beret.jpg",
+      "sizes": "256x256",
+      "type": "image/jpeg",
+      "purpose": "any maskable"
+    }
+  ]
+}
