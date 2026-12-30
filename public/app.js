@@ -496,7 +496,7 @@ function computeBadges(p){
 function badgesShowcase(p){
  const all=computeBadges(p)
  const unlocked=all.filter(x=>x.done).length
- return '<div class="badges-section"><div class="row" style="margin:22px 0 12px"><h3><i class="sec-ico" style="background:linear-gradient(135deg,#ffd578,#ff6b9d);color:#1a0c14">'+icon('award')+'</i>Badges & Succès</h3><span class="badges-count">'+unlocked+' / '+all.length+' débloqués</span></div><div class="badges-grid">'+
+ return '<div class="badges-section"><div class="row" style="margin:22px 0 12px"><h3><i class="sec-ico">'+icon('award')+'</i>Badges & Succès</h3><span class="badges-count">'+unlocked+' / '+all.length+' débloqués</span></div><div class="badges-grid">'+
   all.map(x=>'<div class="badge-card'+(x.done?' unlocked':'')+'" style="--bc:'+x.color+'"><div class="badge-ico">'+icon(x.ico)+'</div><div class="badge-body"><b>'+esc(x.name)+'</b><span>'+esc(x.desc)+'</span>'+(x.done?'<em class="badge-done">'+icon('check')+' Débloqué</em>':'<div class="badge-prog"><div class="badge-bar"><i style="width:'+x.pct+'%"></i></div><small>'+Math.min(x.cur,x.max)+(x.unit||'')+' / '+x.max+(x.unit||'')+'</small></div>')+'</div></div>').join('')+
  '</div></div>'
 }
