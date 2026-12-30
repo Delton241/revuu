@@ -219,9 +219,7 @@ app.post('/api/auth/session',async(req,res)=>{
   setAuthCookies(res,{access_token,refresh_token})
   const cur=await sbRest('/member_state?id=eq.'+user.id+'&select=data',{jwt:access_token})
   if(!cur.data?.[0]){
-   const pic=user.user_metadata?.avatar_url||user.user_metadata?.picture||''
-   const safePic=/^https:\/\//.test(pic)?pic:''
-   const u=makeProfile(user.id.slice(0,12),user.user_metadata?.full_name||user.user_metadata?.name||user.email.split('@')[0],user.email,safePic)
+   const u=makeProfile(user.id.slice(0,12),user.user_metadata?.full_name||user.user_metadata?.name||user.email.split('@')[0],user.email)
    await sbRest('/member_state',{method:'POST',jwt:access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
   }
  }else attachAccount(res,user,user.user_metadata?.full_name||user.user_metadata?.name)
@@ -275,7 +273,7 @@ app.post('/api/report',async(req,res)=>{
  const targetType=String(req.body?.type||'')
  const targetKey=String(req.body?.key||'').trim().slice(0,80)
  const reason=String(req.body?.reason||'').trim().slice(0,500)
- if(!['review','comment'].includes(targetType)||!targetKey)return res.sendStatus(400)
+ if(!['review','comment','profile'].includes(targetType)||!targetKey)return res.sendStatus(400)
  if(CLOUD){
   if(!req.sb)return res.status(401).json({error:'Connexion requise'})
   const r=await sbRest('/reports',{method:'POST',jwt:req.sb.jwt,body:{reporter:req.sb.user.id,target_type:targetType,target_key:targetKey,reason}})
@@ -311,7 +309,9 @@ app.post('/api/save',async(req,res)=>{
  let u=req.body
  if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='email'||k==='avatar')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
- if(u.avatar!==undefined&&(typeof u.avatar!=='string'||u.avatar.length>60000||(u.avatar&&!/^(\/avatars\/[a-z0-9_-]+\.jpg|https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar))))return res.sendStatus(400)
+ const isPreset=!u.avatar||/^\/avatars\/[a-z0-9_-]+\.jpg$/.test(u.avatar)
+ const isCustom=typeof u.avatar==='string'&&u.avatar.length<=60000&&/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar)
+ if(u.avatar!==undefined&&!isPreset&&!(isCustom&&(!CLOUD||req.user.plus)))return res.status(403).send('Photo personnalisée réservée à Revuu+')
  if(req.user.email)u.email=req.user.email
  if(u.logs.some(l=>!l||typeof l!=='object'||!l.id)||u.lists.some(l=>!Array.isArray(l?.ids)))return res.sendStatus(400)
  const referenced=new Set([...u.seen,...u.later,...u.likes,...u.fav,...u.logs.map(l=>l.id),...u.lists.flatMap(l=>l.ids)])
