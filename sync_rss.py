@@ -51,11 +51,12 @@ def followed_channels(vdb, rdb):
 
 def main():
     ap = argparse.ArgumentParser(description='Synchronise les dernières vidéos via flux RSS YouTube.')
+    ap.add_argument('--db', default='videos.db', help='Base SQLite cible (défaut: videos.db)')
     ap.add_argument('--channel', action='append', help='Identifiant UC... d’une chaîne spécifique')
     ap.add_argument('--limit', type=int, default=0, help='Nombre max de chaînes à synchroniser')
     args = ap.parse_args()
 
-    vdb = sqlite3.connect('videos.db', timeout=30)
+    vdb = sqlite3.connect(args.db, timeout=30)
     rdb = sqlite3.connect('file:revuu.db?mode=ro', uri=True) if Path('revuu.db').exists() else None
 
     targets = []

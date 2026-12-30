@@ -1,0 +1,31 @@
+name: Sync RSS Catalogue (0€)
+
+on:
+  schedule:
+    - cron: '0 */12 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  sync:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Télécharger videos.beta.db depuis la release v0.1-beta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release download v0.1-beta -p videos.beta.db
+      - name: Synchroniser les dernières vidéos RSS (hors Shorts)
+        run: python -X utf8 sync_rss.py --db videos.beta.db --limit 120
+      - name: Mettre à jour la release v0.1-beta
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: gh release upload v0.1-beta videos.beta.db --clobber
+      - name: Déclencher redéploiement Render (optionnel)
+        if: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
+        run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"

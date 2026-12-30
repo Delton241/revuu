@@ -2,8 +2,14 @@ const express=require('express'),app=express(),crypto=require('node:crypto'),zli
 try{process.loadEnvFile?.()}catch{}
 const SB_URL=(process.env.SUPABASE_URL||'').replace(/\/$/,'')
 const SB_KEY=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||''
+const SB_SERVICE=process.env.SUPABASE_SERVICE_ROLE_KEY||''
 const SB_ON=Boolean(SB_URL&&SB_KEY)
 const CLOUD=SB_ON&&process.env.CLOUD_PERSIST==='1'
+const STRIPE_KEY=process.env.STRIPE_SECRET_KEY||''
+const STRIPE_WEBHOOK=process.env.STRIPE_WEBHOOK_SECRET||''
+const STRIPE_PRICE=process.env.STRIPE_PRICE_ID_MONTHLY||''
+const STRIPE_ON=Boolean(STRIPE_KEY&&STRIPE_PRICE)
+const GOOGLE_ON=SB_ON&&process.env.GOOGLE_AUTH==='1'
 app.set('trust proxy',1)
 const db=new (require('node:sqlite').DatabaseSync)(process.env.DB||'revuu.db')
 db.exec('CREATE TABLE IF NOT EXISTS profiles(token TEXT PRIMARY KEY,data TEXT)')
@@ -11,6 +17,29 @@ const rows=t=>db.prepare('SELECT data FROM '+t+' ORDER BY rowid DESC').all().map
 const library=require('./library'),spotlight=require('./spotlight'),channelsMeta=require('./channels')
 const catalog=require('./public/catalog.json')
 const token=()=>crypto.randomBytes(24).toString('hex')
+app.post('/api/stripe/webhook',express.raw({type:'application/json'}),async(req,res)=>{
+ if(!STRIPE_WEBHOOK||!SB_SERVICE)return res.sendStatus(503)
+ const sig=req.get('stripe-signature')||''
+ const parts=Object.fromEntries(sig.split(',').map(p=>p.split('=')))
+ if(!parts.t||!parts.v1)return res.sendStatus(400)
+ const expected=crypto.createHmac('sha256',STRIPE_WEBHOOK).update(parts.t+'.'+req.body.toString('utf8')).digest('hex')
+ if(!crypto.timingSafeEqual(Buffer.from(expected),Buffer.from(parts.v1)))return res.sendStatus(400)
+ const ev=JSON.parse(req.body.toString('utf8'))
+ const obj=ev.data?.object||{}
+ const setPlus=async(userId,val,custId)=>{
+  if(!userId)return
+  const r=await fetch(SB_URL+'/rest/v1/member_state?id=eq.'+userId+'&select=data',{headers:{apikey:SB_SERVICE,Authorization:'Bearer '+SB_SERVICE}})
+  const rowsData=await r.json().catch(()=>[])
+  const cur=rowsData?.[0]?.data
+  if(!cur)return
+  cur.plus=Boolean(val)
+  if(custId)cur.stripeCustomer=custId
+  await fetch(SB_URL+'/rest/v1/member_state?id=eq.'+userId,{method:'PATCH',headers:{apikey:SB_SERVICE,Authorization:'Bearer '+SB_SERVICE,'Content-Type':'application/json'},body:JSON.stringify({data:cur})})
+ }
+ if(ev.type==='checkout.session.completed')await setPlus(obj.client_reference_id,true,obj.customer)
+ if(ev.type==='customer.subscription.deleted'&&obj.metadata?.user_id)await setPlus(obj.metadata.user_id,false,obj.customer)
+ res.json({received:true})
+})
 app.use(express.json({limit:'2mb'}))
 app.use((req,res,next)=>{
  if(!/\bgzip\b/.test(req.headers['accept-encoding']||''))return next()
@@ -169,6 +198,57 @@ app.post('/api/auth/login',async(req,res)=>{
  else attachAccount(res,r.data.user)
  res.json({ok:true,email:r.data.user.email})
 })
+app.post('/api/auth/session',async(req,res)=>{
+ if(!SB_ON)return res.status(503).json({error:'Supabase non configuré'})
+ const access_token=String(req.body?.access_token||'')
+ const refresh_token=String(req.body?.refresh_token||'')
+ if(!access_token)return res.sendStatus(400)
+ const r=await fetch(SB_URL+'/auth/v1/user',{headers:{apikey:SB_KEY,Authorization:'Bearer '+access_token}})
+ if(!r.ok)return res.status(401).json({error:'Session invalide'})
+ const user=await r.json()
+ if(CLOUD){
+  setAuthCookies(res,{access_token,refresh_token})
+  const cur=await sbRest('/member_state?id=eq.'+user.id+'&select=data',{jwt:access_token})
+  if(!cur.data?.[0]){
+   const u=makeProfile(user.id.slice(0,12),user.user_metadata?.full_name||user.user_metadata?.name||user.email.split('@')[0],user.email)
+   await sbRest('/member_state',{method:'POST',jwt:access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
+  }
+ }else attachAccount(res,user,user.user_metadata?.full_name||user.user_metadata?.name)
+ res.json({ok:true,email:user.email})
+})
+app.get('/api/auth/google',(req,res)=>{
+ if(!GOOGLE_ON)return res.status(503).send('Connexion Google non activée')
+ const origin=req.protocol+'://'+req.get('host')
+ res.redirect(SB_URL+'/auth/v1/authorize?provider=google&redirect_to='+encodeURIComponent(origin+'/'))
+})
+app.post('/api/stripe/checkout',async(req,res)=>{
+ if(!STRIPE_ON)return res.status(503).json({error:'Stripe non configuré'})
+ if(CLOUD&&!req.sb)return res.status(401).json({error:'Connexion requise'})
+ const origin=req.protocol+'://'+req.get('host')
+ const body=new URLSearchParams({
+  mode:'subscription',
+  'line_items[0][price]':STRIPE_PRICE,
+  'line_items[0][quantity]':'1',
+  success_url:origin+'/#profile/'+(req.user.id||'')+'/stats',
+  cancel_url:origin+'/#profile/'+(req.user.id||'')+'/stats',
+  client_reference_id:req.sb?.user?.id||req.user.id,
+  'subscription_data[metadata][user_id]':req.sb?.user?.id||req.user.id,
+  ...(req.user.email?{customer_email:req.user.email}:{})
+ })
+ const r=await fetch('https://api.stripe.com/v1/checkout/sessions',{method:'POST',headers:{Authorization:'Bearer '+STRIPE_KEY,'Content-Type':'application/x-www-form-urlencoded'},body})
+ const data=await r.json().catch(()=>({}))
+ if(!r.ok||!data.url)return res.status(500).json({error:data.error?.message||'Paiement indisponible'})
+ res.json({url:data.url})
+})
+app.post('/api/stripe/portal',async(req,res)=>{
+ if(!STRIPE_ON||!req.user.stripeCustomer)return res.status(400).json({error:'Aucun abonnement Stripe trouvé'})
+ const origin=req.protocol+'://'+req.get('host')
+ const body=new URLSearchParams({customer:req.user.stripeCustomer,return_url:origin+'/#profile/'+req.user.id+'/stats'})
+ const r=await fetch('https://api.stripe.com/v1/billing_portal/sessions',{method:'POST',headers:{Authorization:'Bearer '+STRIPE_KEY,'Content-Type':'application/x-www-form-urlencoded'},body})
+ const data=await r.json().catch(()=>({}))
+ if(!r.ok||!data.url)return res.status(500).json({error:'Portail indisponible'})
+ res.json({url:data.url})
+})
 app.post('/api/auth/logout',(req,res)=>{
  res.clearCookie('revuu');res.clearCookie('revuu_jwt');res.clearCookie('revuu_ref')
  res.json({ok:true})
@@ -205,7 +285,7 @@ app.get('/api/state',async(req,res)=>{
  const discovery=spotlight.selection(library.sample)
  const themes=channelsMeta.summary(library.indexedChannels())
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
- res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
+ res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
 })
 app.get('/api/search',async(req,res)=>{
  spotlight.load()

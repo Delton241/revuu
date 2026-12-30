@@ -1,5 +1,5 @@
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
-let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,cloud:false,email:''}
+let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,cloud:false,google:false,stripe:false,email:''}
 const guestProfile=()=>({id:'',name:'',bio:'',seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]})
 const isGuest=()=>Boolean(authInfo.cloud&&!authInfo.email)
 function requireAuth(msg='Connecte-toi ou crée un compte gratuit pour noter, journaliser et créer des listes.'){
@@ -231,7 +231,7 @@ function statsView(p,logs,ratings){
  }).join('')+'</div>':empty('Aucune donnée d’abonnés associée à tes visionnages pour le moment.'))+'</div>'+
  '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · 1,99 €/mois</span><h3>Rewind mensuel & annuel</h3><p>Soutiens un projet 100 % indépendant et débloque ton Rewind mensuel et annuel partageable ainsi qu’un badge Revuu+ sur ton profil.</p></div><div class="line wrap">'+
  btn('rewind/'+p.id+'/month/0','sparkles','Voir le Rewind','primary')+
- (p===me?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':''))+btn('export','download','Exporter (JSON)','glass'):'')+
+ (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('stripe-checkout','crown','Passer à Revuu+ (1,99 €/mois)','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
  btn('plusinfo','info','Infos','chip')+'</div></div>'
 }
 let lastRewind=null
@@ -461,7 +461,20 @@ async function act(path){
  if(op==='auth'){
   const isSignup=id==='signup',isReset=id==='reset'
   if(isReset)return modal('<h2>Mot de passe oublié</h2><p>Entre ton adresse email pour recevoir un lien de réinitialisation.</p><form id="resetform"><input name="email" type="email" required placeholder="Ton email"><button type="submit" class="primary">Envoyer le lien</button></form><p>'+b('auth/login','Retour à la connexion','link')+'</p>')
-  return modal('<h2>'+(isSignup?'Créer un compte Revuu':'Connexion')+'</h2><div class="line">'+chip('auth/login','Se connecter',!isSignup)+chip('auth/signup','Créer un compte',isSignup)+'</div><form id="authform"><input type="hidden" name="mode" value="'+(isSignup?'signup':'login')+'">'+(isSignup?'<input name="name" required maxlength="30" placeholder="Ton pseudo">':'')+'<input name="email" type="email" required placeholder="Email"><input name="password" type="password" required minlength="6" placeholder="Mot de passe (6 car. min)"><button type="submit" class="primary">'+(isSignup?'Créer mon compte':'Se connecter')+'</button></form>'+(!isSignup?'<p>'+b('auth/reset','Mot de passe oublié ?','muted')+'</p>':''))
+  const gBtn=authInfo.google?'<a class="glass" style="width:100%;margin:10px 0 4px" href="/api/auth/google">'+icon('log-in')+'Continuer avec Google</a>':''
+  return modal('<h2>'+(isSignup?'Créer un compte Revuu':'Connexion')+'</h2><div class="line">'+chip('auth/login','Se connecter',!isSignup)+chip('auth/signup','Créer un compte',isSignup)+'</div>'+gBtn+'<form id="authform"><input type="hidden" name="mode" value="'+(isSignup?'signup':'login')+'">'+(isSignup?'<input name="name" required maxlength="30" placeholder="Ton pseudo">':'')+'<input name="email" type="email" required placeholder="Email"><input name="password" type="password" required minlength="6" placeholder="Mot de passe (6 car. min)"><button type="submit" class="primary">'+(isSignup?'Créer mon compte':'Se connecter')+'</button></form>'+(!isSignup?'<p>'+b('auth/reset','Mot de passe oublié ?','muted')+'</p>':''))
+ }
+ if(op==='stripe-checkout'){
+  if(requireAuth('Connecte-toi pour passer à Revuu+.'))return
+  const r=await post('stripe/checkout',{})
+  if(r.url)location.href=r.url
+  return
+ }
+ if(op==='stripe-portal'){
+  if(requireAuth())return
+  const r=await post('stripe/portal',{})
+  if(r.url)location.href=r.url
+  return
  }
  if(op==='legal'){
   const pages={
@@ -667,6 +680,14 @@ document.onsubmit=e=>{e.preventDefault();submit(e.target).catch(()=>notify('Enre
 onhashchange=()=>{dlg.close();render()}
 document.onkeydown=e=>{if(e.key==='Escape')dlg.close()}
 async function init(){
+ if(location.hash.includes('access_token=')){
+  const hp=new URLSearchParams(location.hash.slice(1))
+  const at=hp.get('access_token'),rt=hp.get('refresh_token')||''
+  if(at){
+   await fetch('/api/auth/session',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({access_token:at,refresh_token:rt})}).catch(()=>{})
+   history.replaceState(null,'','/')
+  }
+ }
  const s=await (await fetch('/api/state?local=1')).json()
  discovery=s.discovery
  themesList=s.themes||[]
