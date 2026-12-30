@@ -27,6 +27,15 @@ const img=(v,big=false)=>'<img src="'+thumb(v.id,big)+'" alt="" '+(big?'onerror=
 const title=(t,extra='')=>'<section><div class="row"><h2>'+esc(t)+'</h2>'+extra+'</div>'
 const empty=t=>'<p class="empty">'+esc(t)+'</p>'
 const plusTag=p=>p?.plus?'<span class="plus-tag" title="Membre Revuu+">REVUU+</span>':''
+const PRESET_AVATARS=[
+ ['/avatars/beret.jpg','Béret bleu'],
+ ['/avatars/popcorn.jpg','Popcorn'],
+ ['/avatars/gamer.jpg','Gamer'],
+ ['/avatars/curious.jpg','Curieux'],
+ ['/avatars/cool.jpg','Cool'],
+ ['/avatars/crown.jpg','Couronne'],
+ ['/avatars/cine.jpg','Clap ciné']
+]
 const avatarContent=p=>p?.avatar?'<img src="'+esc(p.avatar)+'" alt="">':esc((p?.name||'?').slice(0,1).toUpperCase())
 const avatar=p=>b('profile/'+p.id,avatarContent(p),'avatar',p.name)
 const person=p=>avatar(p)+b('profile/'+p.id,esc(p.name))+plusTag(p)
@@ -536,7 +545,8 @@ async function act(path){
  if(op==='create'){if(requireAuth('Connecte-toi pour créer une liste.'))return;return form('create','Nouvelle liste','<input type="hidden" name="video" value="'+(id||'')+'"><input name="value" required maxlength="80" placeholder="Nom de ta liste">')}
  if(op==='edit'){
   if(requireAuth())return
-  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap"><label class="glass file-btn">'+icon('camera')+'Changer la photo<input type="file" id="avatar-file" accept="image/*" hidden></label>'+(me.avatar?btn('clear-avatar','trash-2','Retirer','chip'):'')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
+  const gallery='<div class="avatar-gallery">'+PRESET_AVATARS.map(([src,lbl])=>b('pick-avatar/'+src,'<img src="'+src+'" alt="'+esc(lbl)+'">','avatar-opt'+(me.avatar===src?' chosen':''),lbl)).join('')+'</div>'
+  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap"><label class="glass file-btn">'+icon('camera')+'Photo perso<input type="file" id="avatar-file" accept="image/*" hidden></label>'+btn('clear-avatar','trash-2','Initiale','chip')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><p class="muted" style="margin:0 0 8px;font-size:12px">Ou choisis une mascotte Revuu :</p>'+gallery+'<label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
   $('#avatar-file').onchange=e=>{
    const file=e.target.files?.[0]
    if(!file)return
@@ -550,6 +560,7 @@ async function act(path){
      const url=cv.toDataURL('image/jpeg',0.82)
      $('#avatar-val').value=url
      $('#avatar-prev').innerHTML='<img src="'+url+'" alt="">'
+     dlg.querySelectorAll('.avatar-opt').forEach(el=>el.classList.remove('chosen'))
     }
     im.src=reader.result
    }
@@ -557,9 +568,17 @@ async function act(path){
   }
   return
  }
+ if(op==='pick-avatar'){
+  const src=path.slice(12)
+  if($('#avatar-val'))$('#avatar-val').value=src
+  if($('#avatar-prev'))$('#avatar-prev').innerHTML='<img src="'+esc(src)+'" alt="">'
+  dlg.querySelectorAll('.avatar-opt').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-avatar/'+src))
+  return
+ }
  if(op==='clear-avatar'){
   if($('#avatar-val'))$('#avatar-val').value=''
   if($('#avatar-prev'))$('#avatar-prev').textContent=(me.name||'?').slice(0,1).toUpperCase()
+  dlg.querySelectorAll('.avatar-opt').forEach(el=>el.classList.remove('chosen'))
   return
  }
  if(['later','seen','likes','fav','channels','follow','heart'].includes(op)){

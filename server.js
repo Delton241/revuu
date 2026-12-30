@@ -86,8 +86,10 @@ async function sbUserFromReq(req,res){
  }
  return null
 }
+const AVATARS=['/avatars/beret.jpg','/avatars/popcorn.jpg','/avatars/gamer.jpg','/avatars/curious.jpg','/avatars/cool.jpg','/avatars/crown.jpg','/avatars/cine.jpg']
 function makeProfile(id,name,email='',avatar=''){
- return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(avatar||''),email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
+ const pick=avatar||AVATARS[crypto.randomInt(AVATARS.length)]
+ return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(pick),email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
 }
 async function cloudPeople(){
  const r=await sbRest('/member_state?select=data&order=updated_at.desc')
@@ -302,7 +304,7 @@ app.post('/api/save',async(req,res)=>{
  let u=req.body
  if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='email'||k==='avatar')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
- if(u.avatar!==undefined&&(typeof u.avatar!=='string'||u.avatar.length>60000||(u.avatar&&!/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar))))return res.sendStatus(400)
+ if(u.avatar!==undefined&&(typeof u.avatar!=='string'||u.avatar.length>60000||(u.avatar&&!/^(\/avatars\/[a-z0-9_-]+\.jpg|https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar))))return res.sendStatus(400)
  if(req.user.email)u.email=req.user.email
  if(u.logs.some(l=>!l||typeof l!=='object'||!l.id)||u.lists.some(l=>!Array.isArray(l?.ids)))return res.sendStatus(400)
  const referenced=new Set([...u.seen,...u.later,...u.likes,...u.fav,...u.logs.map(l=>l.id),...u.lists.flatMap(l=>l.ids)])
