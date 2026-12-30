@@ -159,8 +159,9 @@ app.get('/api/video/:id',(req,res)=>{
  const related=library.sample(v.channel).filter(x=>x.id!==v.id).slice(0,4).map(spotlight.decorate)
  res.json({video:spotlight.decorate(v),related})
 })
-app.get('/api/channel',(req,res)=>{
- const info=library.channelStats(req.query.name,req.user,rows('profiles'))
+app.get('/api/channel',async(req,res)=>{
+ await library.refreshChannelRSS(req.query.name)
+ const info=library.channelStats(req.query.name,req.user,CLOUD?await cloudPeople():rows('profiles'))
  if(!info)return res.sendStatus(404)
  res.json(info)
 })
@@ -301,6 +302,7 @@ app.get('/api/state',async(req,res)=>{
 })
 app.get('/api/search',async(req,res)=>{
  spotlight.load()
+ if(req.query.channel&&(!req.query.page||req.query.page==='0'))await library.refreshChannelRSS(req.query.channel)
  const users=req.query.filter==='top'?(CLOUD?await cloudPeople():rows('profiles')):[]
  const page=library.search(req.query,req.user,users)
  page.results.forEach(spotlight.decorate)

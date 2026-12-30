@@ -21,7 +21,7 @@ jobs:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: gh release download v0.1-beta -p videos.beta.db.gz && gunzip -f videos.beta.db.gz
       - name: Synchroniser les dernières vidéos RSS (hors Shorts)
-        run: python -X utf8 sync_rss.py --db videos.beta.db --limit 120
+        run: python -X utf8 sync_rss.py --db videos.beta.db --limit 400
       - name: Compresser et mettre à jour la release v0.1-beta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}

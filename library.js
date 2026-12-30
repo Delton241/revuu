@@ -37,7 +37,51 @@ function hydrate(r){
 
 const cols=isNorm?'id,title,cid,seconds':'id,title,channel,channelId,dur'
 const lookup=lib.prepare('SELECT '+cols+' FROM library WHERE id=?')
-const find=id=>hydrate(lookup.get(id))
+const liveById=new Map(),liveByChan=new Map(),rssCheckedAt=new Map()
+const find=id=>hydrate(lookup.get(id))||liveById.get(id)
+
+function decodeXml(s){
+ return String(s||'').replace(/&amp;/g,'&').replace(/&lt;/g,'<').replace(/&gt;/g,'>').replace(/&quot;/g,'"').replace(/&#39;|&apos;/g,"'")
+}
+async function refreshChannelRSS(name){
+ if(!name)return 0
+ checkVersion()
+ let channelId
+ if(isNorm){
+  const cid=cidByName.get(String(name))
+  if(cid===undefined)return 0
+  channelId=chanByCid.get(cid)?.channelId
+ }else{
+  const row=lib.prepare('SELECT channelId FROM library WHERE channel=? LIMIT 1').get(String(name))
+  channelId=row?.channelId
+ }
+ if(!channelId)return 0
+ const last=rssCheckedAt.get(channelId)||0
+ if(Date.now()-last<1800000)return 0
+ rssCheckedAt.set(channelId,Date.now())
+ try{
+  const r=await fetch('https://www.youtube.com/feeds/videos.xml?channel_id='+channelId,{
+   headers:{'User-Agent':'Revuu/1.0'},
+   signal:AbortSignal.timeout(3000)
+  })
+  if(!r.ok)return 0
+  const xml=await r.text()
+  const entries=xml.match(/<entry>[\s\S]*?<\/entry>/g)||[]
+  const fresh=[]
+  for(const block of entries){
+   if(/\/shorts\//.test(block))continue
+   const vid=block.match(/<yt:videoId>([\w-]{11})<\/yt:videoId>/)?.[1]
+   const titleRaw=block.match(/<title>([\s\S]*?)<\/title>/)?.[1]
+   if(!vid||!titleRaw)continue
+   if(lookup.get(vid))continue
+   const v={id:vid,title:decodeXml(titleRaw.trim()),channel:String(name),channelId,dur:''}
+   liveById.set(vid,v)
+   fresh.push(v)
+  }
+  if(fresh.length)liveByChan.set(String(name),fresh)
+  return fresh.length
+ }catch{return 0}
+}
 
 let cached,cachedIds,themeCache=new Map(),version=-1
 const dataVersion=lib.prepare('pragma data_version')
@@ -159,13 +203,23 @@ function search({q,channel,filter,theme,page,sort,quick},me,users){
   else if(cacheKey)themeCache.set(cacheKey,counts)
  }
  const channels=[...new Set(counts.map(x=>x.channel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'))
- const total=counts.reduce((s,x)=>s+x.n,0)
+ const liveExtra=channel&&!q&&!filter?(liveByChan.get(String(channel))||[]):[]
+ const total=counts.reduce((s,x)=>s+x.n,0)+liveExtra.length
  const start=Math.max(0,parseInt(page)||0)*24
  const order=channel?(sort==='old'?'position DESC, rowid':'position, rowid'):'position, rowid'
  const sql='SELECT '+cols+' FROM library'+where+' ORDER BY '+order
  let results
  if(filter==='top')results=lib.prepare(sql).all(...params).map(hydrate).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(start,start+24)
- else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start).map(hydrate)
+ else if(liveExtra.length&&sort!=='old'){
+  if(start<liveExtra.length){
+   const fromLive=liveExtra.slice(start,start+24)
+   const need=24-fromLive.length
+   const fromDb=need>0?lib.prepare(sql+' LIMIT ? OFFSET 0').all(...params,need).map(hydrate):[]
+   results=[...fromLive,...fromDb]
+  }else{
+   results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start-liveExtra.length).map(hydrate)
+  }
+ }else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start).map(hydrate)
  return {total,channels,results}
 }
 const chanAgg=isNorm
@@ -222,7 +276,7 @@ function channelStats(name,me,users){
   desc:meta.desc,
   handle:meta.handle,
   indep:meta.indep,
-  videoCount:row.videoCount,
+  videoCount:row.videoCount+(liveByChan.get(String(name))?.length||0),
   totalSeconds:row.totalSeconds,
   seenCount,
   communityAvg:ratingCount?ratingSum/ratingCount:0,
@@ -243,4 +297,4 @@ const longPool=isNorm
  ?lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
  :lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
 const sampleLong=()=>longPool.all().map(hydrate)
-module.exports={find,search,sample,sampleLong,channelStats,indexedChannels}
+module.exports={find,search,sample,sampleLong,channelStats,indexedChannels,refreshChannelRSS}
