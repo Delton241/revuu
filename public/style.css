@@ -32,7 +32,7 @@ nav button svg{display:none}
 .avatar img,.profile-avatar img{width:100%;height:100%;object-fit:cover;display:block}
 main{display:block;padding:28px 0 90px}
 .hero{height:clamp(370px,30vw,470px);position:relative;overflow:hidden;border-radius:22px;isolation:isolate;background:#151823;border:1px solid #ffffff12}
-.hero img,.hero:after{position:absolute;right:0;top:0;width:74%;height:100%;object-fit:cover;z-index:-2}
+.hero>img,.hero:after{position:absolute;right:0;top:0;width:74%;height:100%;object-fit:cover;z-index:-2}
 .hero:after{content:'';width:100%;background:linear-gradient(90deg,#121725 2%,#121725 26%,#121725e0 35%,transparent 65%),linear-gradient(transparent 65%,#06081477);z-index:-1}
 .copy{position:absolute;left:4.4%;top:50%;transform:translateY(-50%);width:45%}
 .copy label,.link{color:var(--accent);display:inline-flex;align-items:center;gap:8px}
@@ -579,8 +579,20 @@ header::after{
  background:linear-gradient(90deg,#d2fe50,#38e8ff,#bdabff,#ff6b9d,#ffb84d);
  opacity:.75;pointer-events:none;
 }
-#search{background:#231d47;border:1px solid #bdabff2e}
+#search{background:#231d47;border:1px solid #bdabff2e;transition:width .26s cubic-bezier(.22,1,.36,1),max-width .26s cubic-bezier(.22,1,.36,1),background .2s ease,border-color .2s ease,box-shadow .2s ease}
 #search:focus-within{outline:0;border-color:#38e8ff;box-shadow:0 0 0 3px #38e8ff30}
+@media(min-width:851px){
+ .bar>.logo,.bar>nav,.bar>button{flex:none;white-space:nowrap}
+ #search:focus-within{flex:1;width:auto;max-width:480px;height:46px;background:#2a2254;box-shadow:0 0 0 4px #38e8ff28,0 14px 36px #07041677}
+ #search:focus-within input{font-size:15px}
+ #search:focus-within .quick-search{top:54px;width:100%;min-width:480px;max-height:74vh;padding:14px;border-radius:20px;box-shadow:0 24px 60px #060314cc}
+ .quick-search .qs-vid img{width:92px;border-radius:8px}
+ .quick-search .qs-vid b{font-size:14px}
+}
+.qs-pills{display:flex;flex-wrap:wrap;gap:7px;padding:4px 6px 8px}
+.qs-pill{display:inline-flex;align-items:center;gap:6px;padding:6px 11px;border-radius:999px;background:#ffffff10;border:1px solid #bdabff28;font-size:12px;color:#fff}
+.qs-pill svg{width:14px;height:14px;color:var(--accent)}
+.qs-pill:hover{background:#bdabff26;border-color:#38e8ff;color:#fff}
 
 /* Tactile pop buttons */
 .primary,.glass,.square,.chip,.poster a{border-radius:14px}

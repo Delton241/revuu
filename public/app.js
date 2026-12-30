@@ -1007,10 +1007,32 @@ let qsTimer,qsSeq=0
 function bindQuickSearch(){
  const inp=$('#search input'),box=$('#quick-search')
  if(!inp||!box)return
+ const showIdle=()=>{
+  if(inp.value.trim().length>=2)return
+  const topThemes=themesList.filter(t=>t.count>0).slice(0,6)
+  box.innerHTML='<div class="qs-group"><label>Explorer par thème</label><div class="qs-pills">'+
+   topThemes.map(t=>b('theme/'+t.id,icon(t.icon)+'<span>'+esc(t.label)+'</span>','qs-pill')).join('')+
+   '</div></div><div class="qs-group"><label>Raccourcis</label>'+
+   b('surprise',icon('dices')+'<span>Quoi regarder ? (aléatoire)</span>','qs-item')+
+   b('explore/long',icon('moon')+'<span>Vidéos longues (+1h)</span>','qs-item')+
+   b('quickrate',icon('zap')+'<span>Notation rapide</span>','qs-item')+
+   '</div>'
+  box.classList.add('open');icons()
+ }
+ inp.onfocus=showIdle
+ inp.onkeydown=e=>{
+  if(e.key==='Enter'){
+   e.preventDefault()
+   clearTimeout(qsTimer)
+   box.classList.remove('open')
+   inp.blur()
+   submit(inp.form).catch(()=>notify('Enregistrement impossible.'))
+  }
+ }
  inp.oninput=()=>{
   clearTimeout(qsTimer)
   const val=inp.value.trim()
-  if(val.length<2){box.innerHTML='';box.classList.remove('open');return}
+  if(val.length<2){showIdle();return}
   const cur=++qsSeq
   qsTimer=setTimeout(async()=>{
    try{
