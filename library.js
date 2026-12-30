@@ -297,4 +297,25 @@ const longPool=isNorm
  ?lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
  :lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
 const sampleLong=()=>longPool.all().map(hydrate)
-module.exports={find,search,sample,sampleLong,channelStats,indexedChannels,refreshChannelRSS}
+function surprise({theme,dur},me){
+ checkVersion()
+ const conditions=['seconds>=300','position<15'],params=[]
+ if(dur==='meal')conditions.push('seconds BETWEEN 600 AND 1500')
+ else if(dur==='medium')conditions.push('seconds BETWEEN 1500 AND 3600')
+ else if(dur==='long')conditions.push('seconds>=3600')
+ if(theme){
+  const ids=channelsMeta.channelsForTheme(String(theme))
+  if(isNorm){
+   const cids=ids.map(id=>cidByChannelId.get(id)).filter(x=>x!==undefined)
+   if(cids.length){conditions.push('cid IN (SELECT value FROM json_each(?))');params.push(JSON.stringify(cids))}
+  }else if(ids.length){
+   conditions.push('channelId IN (SELECT value FROM json_each(?))');params.push(JSON.stringify(ids))
+  }
+ }
+ const seen=new Set(me.seen||[])
+ const rows=lib.prepare('SELECT '+cols+' FROM library WHERE '+conditions.join(' AND ')+' ORDER BY RANDOM() LIMIT 24').all(...params).map(hydrate)
+ const cleanList=rows.filter(v=>v&&!seen.has(v.id)&&!/\b(vod|livestream|rediffusion|replay|live)\b/i.test(v.title))
+ const pick=cleanList[0]||rows[0]||null
+ return pick?spotlight.decorate(pick):null
+}
+module.exports={find,search,sample,sampleLong,channelStats,indexedChannels,refreshChannelRSS,surprise}

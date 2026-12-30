@@ -97,7 +97,7 @@ function home(){
  const longList=(discovery.longEvening&&discovery.longEvening.length?discovery.longEvening:vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id))).slice(0,5)
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
  themeStrip()+onboard+myLater+friendsBlock+
- title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
+ title('La sélection Revuu','<div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div>')+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
  title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(longList)+'</section>'+
  showcase('established',ranking)+
@@ -151,7 +151,7 @@ async function explore(c,request){
  if(info?.topRated)info.topRated.forEach(x=>addIndex(x.video))
  const count=n=>n.toLocaleString('fr-FR')
  if(filter==='top')a.sort((x,y)=>average(y.id)-average(x.id))
- const heading=c?channelHeader(c,info):title(q?'Résultats pour « '+q+' »':(theme?themeLabel(theme):'Explorer'),btn('pick','book-plus','Journaliser','primary'))
+ const heading=c?channelHeader(c,info):title(q?'Résultats pour « '+q+' »':(theme?themeLabel(theme):'Explorer'),'<div class="line">'+btn('surprise','dices','Surprends-moi','glass')+btn('pick','book-plus','Journaliser','primary')+'</div>')
  const themeBar=!c&&themesList.length?'<div class="line wrap theme-filters">'+chip('settheme/','Tous les thèmes',!theme)+themesList.filter(t=>t.count>0).map(t=>chip('settheme/'+t.id,t.label,theme===t.id)).join('')+'</div>':''
  main.innerHTML=heading+
  '<div class="line wrap">'+Object.entries({'':'Toutes',new:'Non vues',top:'Mieux notées',short:'Moins de 20 min',long:'1 h et plus',...(!c?{subs:'Mes chaînes'}:{})}).map(([k,l])=>chip('filter/'+k,l,k===filter)).join('')+(c&&filter!=='top'?btn('order','arrow-down-up',sort==='old'?'Plus anciennes':'Plus récentes','chip'):'')+'</div>'+
@@ -516,11 +516,58 @@ function profile(p,tab=''){
 }
 
 const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+'</div></footer>'
+function myNotifications(){
+ if(isGuest()||!me?.id)return []
+ const items=[]
+ const myLogKeys=new Map(me.logs.map(l=>[l.key,l]))
+ const myListKeys=new Map(me.lists.map(l=>[l.key,l]))
+ for(const p of people){
+  if(p===me)continue
+  if(p.follow.includes(me.id))items.push({time:0,kind:'follow',user:p,text:'s’est abonné à ton profil',act:'profile/'+p.id})
+  for(const c of p.comments){
+   const lg=myLogKeys.get(c.id),ls=myListKeys.get(c.id)
+   if(lg)items.push({time:c.time||0,kind:'comment',user:p,text:'a commenté ta critique de « '+(V(lg.id)?.title||'une vidéo')+' » : « '+c.value.slice(0,60)+' »',act:'video/'+lg.id})
+   else if(ls)items.push({time:c.time||0,kind:'comment',user:p,text:'a commenté ta liste « '+ls.value+' » : « '+c.value.slice(0,60)+' »',act:'list/'+ls.key})
+  }
+  for(const hk of p.hearts){
+   const lg=myLogKeys.get(hk),ls=myListKeys.get(hk)
+   if(lg)items.push({time:lg.time||0,kind:'heart',user:p,text:'a aimé ta critique de « '+(V(lg.id)?.title||'une vidéo')+' »',act:'video/'+lg.id})
+   else if(ls)items.push({time:ls.time||0,kind:'heart',user:p,text:'a aimé ta liste « '+ls.value+' »',act:'list/'+ls.key})
+  }
+ }
+ return items.sort((a,b)=>b.time-a.time).slice(0,30)
+}
+function openNotifications(){
+ const items=myNotifications()
+ try{localStorage.setItem('revuu_notif_seen',String(items.length))}catch{}
+ render()
+ modal('<h2>Notifications</h2>'+(items.length?'<div class="notif-list">'+items.map(n=>b(n.act,'<div class="avatar">'+avatarContent(n.user)+'</div><div class="notif-txt"><b>'+esc(n.user.name)+'</b> '+esc(n.text)+'</div>','notif-item')).join('')+'</div>':empty('Aucune notification pour le moment. Publie une critique ou une liste pour recevoir des réactions !')))
+}
+let surpriseState={dur:'meal',theme:'',video:null}
+async function openSurprise(roll=true){
+ const durOpts=[['','Toute durée'],['meal','Pause repas (10–25 min)'],['medium','25–60 min'],['long','Longue soirée (1h+)']]
+ const draw=(v,loading=false)=>{
+  const body=loading?'<div class="skel-box" style="margin:12px 0"></div>':(v?'<div class="qr-card"><div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div><div><div class="muted">'+esc(v.channel)+(v.subscribers?' · '+numberFR(v.subscribers)+' abonnés':'')+'</div><div class="qr-title">'+esc(v.title)+'</div></div><div class="line wrap">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('later/'+v.id,me.later.includes(v.id)?'bookmark-check':'bookmark',me.later.includes(v.id)?'Dans À voir':'À voir','glass')+btn('surprise-roll','dices','Une autre !','chip')+'</div></div>':empty('Aucune vidéo trouvée pour ces critères. Essaie une autre durée ou un autre thème !'))
+  modal('<h2>Quoi regarder ?</h2><div class="line wrap">'+durOpts.map(([k,l])=>chip('surprise-dur/'+k,l,surpriseState.dur===k)).join('')+'</div><div class="line wrap" style="margin-top:-6px">'+chip('surprise-theme/','Tous thèmes',!surpriseState.theme)+themesList.filter(t=>t.count>0).map(t=>chip('surprise-theme/'+t.id,t.label,surpriseState.theme===t.id)).join('')+'</div>'+body)
+ }
+ if(!roll&&surpriseState.video)return draw(surpriseState.video)
+ draw(null,true)
+ try{
+  const r=await fetch('/api/surprise?'+new URLSearchParams({dur:surpriseState.dur,theme:surpriseState.theme}))
+  if(!r.ok){surpriseState.video=null;return draw(null)}
+  const v=await r.json()
+  addIndex(v);surpriseState.video=v
+  draw(v)
+ }catch{draw(null)}
+}
 function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
  if(page==='channel')id=route.slice(8)
- $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+[['explore','Explorer','compass'],['lists','Listes','list'],['feed','Activité','activity']].map(([k,l,ic])=>b(k,icon(ic)+esc(l),page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Rechercher…" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ const notifs=myNotifications()
+ const seenNotifs=Number(localStorage.getItem('revuu_notif_seen')||0)
+ const hasUnread=!isGuest()&&notifs.length>seenNotifs
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+[['explore','Explorer','compass'],['lists','Listes','list'],['feed','Activité','activity']].map(([k,l,ic])=>b(k,icon(ic)+esc(l),page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Rechercher…" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(!isGuest()?btn('notifs','bell','','square notif-btn'+(hasUnread?' has-unread':''),'Notifications'):'')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
  const mnav=$('#mnav')
  if(mnav)mnav.innerHTML=
   b('home',icon('home')+'<span>Accueil</span>',!page||page==='home'?'selected':'')+
@@ -548,7 +595,14 @@ function render(){
  else if(page==='list'){
  let l=flat('lists').find(x=>x.key===id)
  main.innerHTML=l?title(l.value,'<div class="line">'+btn('share/list/'+id,'share-2','','square','Partager cette liste')+(l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+'</div>')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
- }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel)))+'</section>'
+ }else if(page==='feed'){
+  const heartsOf=k=>people.filter(p=>p.hearts.includes(k)).length
+  const topMembers=[...people].filter(p=>p.id).sort((a,b)=>b.logs.length-a.logs.length||b.seen.length-a.seen.length).slice(0,6)
+  const memberCards=topMembers.length?'<div class="top-members">'+topMembers.map(p=>'<div class="member-card">'+b('profile/'+p.id,'<div class="avatar">'+avatarContent(p)+'</div><div class="mc-info"><b>'+esc(p.name)+plusTag(p)+'</b><span>'+p.logs.length+' entrées · '+p.seen.length+' vues</span></div>','mc-link')+(p!==me?btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','chip'):'')+'</div>').join('')+'</div>':''
+  let feedLogs=flat('logs').filter(l=>id!=='follow'||me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel))
+  if(id==='top')feedLogs.sort((a,b)=>heartsOf(b.key)-heartsOf(a.key)||b.time-a.time)
+  main.innerHTML=title('Activité','<div class="line">'+chip('feed','Récentes',!id)+chip('feed/top','Populaires',id==='top')+chip('feed/follow','Abonnements',id==='follow')+'</div>')+(topMembers.length?'<h3 style="margin:0 0 12px;font-size:15px;color:var(--muted)">Membres actifs</h3>'+memberCards:'')+reviews(feedLogs)+'</section>'
+ }
  else if(page==='video'&&id){
   renderVideoPage(id,request)
  }
@@ -676,6 +730,10 @@ async function act(path){
   else{navigator.clipboard?.writeText(url).catch(()=>{});notify('Lien copié !')}
   return
  }
+ if(op==='notifs')return openNotifications()
+ if(op==='surprise'||op==='surprise-roll')return openSurprise(true)
+ if(op==='surprise-dur'){surpriseState.dur=id||'';return openSurprise(true)}
+ if(op==='surprise-theme'){surpriseState.theme=id||'';return openSurprise(true)}
  if(op==='share-top4')return downloadTop4PNG(id)
  if(op==='share-review')return downloadReviewPNG(id)
  if(op==='fastrate'){

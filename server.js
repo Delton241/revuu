@@ -152,6 +152,12 @@ app.post('/api/proposals/review',(req,res)=>{
  if(!changed)return res.sendStatus(404)
  res.json(db.prepare('SELECT handle,created,state FROM proposals ORDER BY created DESC').all())
 })
+app.get('/api/surprise',(req,res)=>{
+ spotlight.load()
+ const v=library.surprise(req.query,req.user)
+ if(!v)return res.sendStatus(404)
+ res.json(v)
+})
 app.get('/api/video/:id',(req,res)=>{
  spotlight.load()
  const v=library.find(req.params.id)
