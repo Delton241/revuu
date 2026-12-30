@@ -156,7 +156,7 @@ let requestNumber=0
 const exploreCache=new Map()
 const themeLabel=id=>themesList.find(t=>t.id===id)?.label||id
 function channelHeader(c,info){
- const subBtn=btn('channels/'+c,'radio',me.channels.includes(c)?'Abonné':'Suivre la chaîne','primary')
+ const subBtn=btn('channels/'+c,'heart',me.channels.includes(c)?'Créateur favori':'Ajouter en favori',me.channels.includes(c)?'primary':'glass')
  if(!info)return title(c,subBtn)
  const tierInfo=info.tier?segments[info.tier]:null
  const pct=info.videoCount?Math.min(100,Math.round(info.seenCount*100/info.videoCount)):0
@@ -632,7 +632,7 @@ function profile(p,tab=''){
  const followBlock=()=>{
   const suggestions=own&&!followingUsers.length?people.filter(u=>u.id&&u!==me).sort((a,b)=>b.logs.length-a.logs.length||b.seen.length-a.seen.length).slice(0,6):[]
   return (followingUsers.length?'<h3 style="margin:0 0 12px;font-size:15px;color:var(--muted)">Membres suivis ('+followingUsers.length+')</h3><div class="top-members">'+followingUsers.map(memberCard).join('')+'</div>':'')+
-   (p.channels.length?'<h3 style="margin:18px 0 10px;font-size:15px;color:var(--muted)">Chaînes suivies ('+p.channels.length+')</h3><div class="line wrap">'+p.channels.map(ch=>b('channel/'+ch,icon('tv')+esc(ch),'chip')).join('')+'</div>':'')+
+   (p.channels.length?'<h3 style="margin:18px 0 10px;font-size:15px;color:var(--muted)">Créateurs favoris ('+p.channels.length+')</h3><div class="line wrap">'+p.channels.map(ch=>b('channel/'+ch,icon('heart')+esc(ch),'chip')).join('')+'</div>':'')+
    (!followingUsers.length&&!p.channels.length?empty('Aucun abonnement pour le moment.'):'')+
    (suggestions.length?'<h3 style="margin:22px 0 12px;font-size:15px;color:var(--muted)">Membres à découvrir</h3><div class="top-members">'+suggestions.map(memberCard).join('')+'</div>':'')
  }
