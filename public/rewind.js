@@ -381,7 +381,7 @@ window.RevuuRewind=(function(){
     '<div class="rw-countdown"><strong>J-'+ws.daysUntil+'</strong><span>avant l’ouverture</span></div>'+
     '<p class="rw-punch">'+esc(ws.windowRule)+'. En attendant, continue de journaliser tes vidéos pour un Rewind encore plus complet !</p>'+
     '<div class="line wrap" style="justify-content:center;margin-top:20px">'+
-     (canBypass?btn('rewind-preview','play',p.plus?'Ouvrir quand même (Revuu+)':'Aperçu test (local)','primary'):'')+
+     (canBypass?btn('rewind-preview','play',p.plus?'Ouvrir quand même (Revuu+)':'Aperçu test (local)','primary'):(authInfo.stripe&&p===me?btn('stripe-checkout','crown','Débloquer toute l’année · Revuu+ (1,99 €/mois)','primary'):''))+
      btn('rewind-close','arrow-left','Retour au profil','glass')+
     '</div>'+
    '</div></div>'

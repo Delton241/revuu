@@ -455,8 +455,9 @@ function profile(p,tab=''){
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
  const followers=people.filter(u=>u.follow.includes(p.id)).length
  const aff=!own&&!isGuest()?affinityBetween(me,p):null
+ const plusAction=authInfo.stripe?(me.plus?btn('stripe-portal','crown','Revuu+','plus-btn active','Gérer mon abonnement'):btn('plusinfo','crown','Revuu+','plus-btn','Découvrir Revuu+ (1,99 €/mois)')):''
  const actions=own
-  ?btn('edit','pencil','Modifier','glass')+btn('rewind/'+p.id+'/month/0','sparkles','Rewind','chip')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+(authInfo.enabled&&authInfo.email?btn('logout','log-out','','square','Déconnexion'):'')
+  ?btn('edit','pencil','Modifier','glass')+btn('rewind/'+p.id+'/month/0','sparkles','Rewind','chip')+plusAction+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+(authInfo.enabled&&authInfo.email?btn('logout','log-out','','square','Déconnexion'):'')
   :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
  const tabs=[
   ['','Favoris',p.fav.length],
@@ -492,7 +493,7 @@ function profile(p,tab=''){
  content+'</section>'
 }
 
-const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+'</div></footer>'
+const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+b('plusinfo','Revuu+')+'</div></footer>'
 function myNotifications(){
  if(isGuest()||!me?.id)return []
  const items=[]
@@ -773,7 +774,12 @@ async function act(path){
   await init()
   return notify('Déconnecté.')
  }
- if(op==='plusinfo')return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong>) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel</strong> : ton récap visuel de chaque mois et de chaque année (top créateurs, temps regardé, thème phare, coups de cœur), prêt à partager.</li><li><strong>Photo de profil personnalisée</strong> : importe ta propre photo en plus des mascottes Revuu.</li><li><strong>Badge Revuu+</strong> : un tag premium discret sur ton profil et à côté de tes critiques.</li></ul>')
+ if(op==='plusinfo'){
+  const cta=authInfo.stripe
+   ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):btn('stripe-checkout','crown','Passer à Revuu+ · 1,99 €/mois','primary full'))
+   :(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver Revuu+ (test)':'Tester Revuu+ (local)','primary full'):'')
+  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel illimité</strong> : accède à tes récaps et archives toute l’année, même en dehors des fenêtres d’ouverture.</li><li><strong>Photo de profil personnalisée</strong> : importe ta propre photo en plus des mascottes Revuu.</li><li><strong>Badge Revuu+</strong> : un tag premium discret sur ton profil et à côté de tes critiques.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
+ }
  if(op==='export'){
   if(requireAuth())return
   const blob=new Blob([JSON.stringify(me,null,2)],{type:'application/json'})
