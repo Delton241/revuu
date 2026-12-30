@@ -65,7 +65,9 @@ function themeStrip(){
 function home(){
  const ranking=monthly(people,V)
  let v=V(features[hero])
+ const onboard=me.seen.length<5?'<div class="onboard-bar"><div><b>Qu’as-tu pensé de ces vidéos ?</b><span>Note quelques vidéos cultes en 1 clic pour lancer ton profil et tes stats.</span></div>'+btn('quickrate','zap','Notation rapide','primary')+'</div>':''
  return '<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+features.map((_,i)=>b('slide/'+i,'',hero===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'+
+ onboard+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
  themeStrip()+
  showcase('rising',ranking)+showcase('talent',ranking)+
@@ -140,7 +142,7 @@ async function explore(c,request){
 }
 function social(x){
  let comments=flat('comments').filter(c=>c.id===x.key).reverse()
- return '<div class="line">'+btn('heart/'+x.key,'heart',people.filter(p=>p.hearts.includes(x.key)).length+'',me.hearts.includes(x.key)?'lime':'','J’aime')+btn('reply/'+x.key,'message-circle',comments.length+'','', 'Commenter')+'</div>'+comments.map(c=>'<p>'+person(c.user)+' '+esc(c.value)+(c.user===me?btn('remove/comments/'+c.key,'x','','','Supprimer'):'')+'</p>').join('')
+ return '<div class="line">'+btn('heart/'+x.key,'heart',people.filter(p=>p.hearts.includes(x.key)).length+'',me.hearts.includes(x.key)?'lime':'','J’aime')+btn('reply/'+x.key,'message-circle',comments.length+'','', 'Commenter')+(x.user!==me?btn('report/review/'+x.key,'flag','','report-btn','Signaler'):'')+'</div>'+comments.map(c=>'<p>'+person(c.user)+' '+esc(c.value)+(c.user===me?btn('remove/comments/'+c.key,'x','','','Supprimer'):btn('report/comment/'+c.key,'flag','','report-btn','Signaler'))+'</p>').join('')
 }
 function reviews(a){
  return a.length?a.map(l=>'<div class="review"><div class="line wrap">'+person(l.user)+'<span>'+esc(l.date)+'</span>'+(l.rating?'<strong>★ '+l.rating+'/5</strong>':'')+(l.user===me?btn('log/'+l.id+'/'+l.key,'pencil','','','Modifier')+btn('remove/logs/'+l.key,'trash-2','','','Supprimer'):'')+'</div>'+b('video/'+l.id,esc(V(l.id)?.title),'name')+(l.spoiler?'<details><summary>Afficher le spoiler</summary>':'')+'<p>'+esc(l.value)+'</p>'+(l.spoiler?'</details>':'')+'<span>'+esc(l.tags)+'</span>'+social(l)+'</div>').join(''):empty('Aucune entrée pour le moment.')
@@ -365,7 +367,7 @@ function profile(p,tab=''){
  (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
 }
 
-const credit='<footer>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</footer>'
+const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+'</div></footer>'
 function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
@@ -446,9 +448,21 @@ async function act(path){
  if(op==='settheme'){theme=id;limit=24;return render()}
  if(op==='moderation')return openModeration()
  if(op==='auth'){
-  const isSignup=id==='signup'
-  return modal('<h2>'+(isSignup?'Créer un compte Revuu':'Connexion')+'</h2><div class="line">'+chip('auth/login','Se connecter',!isSignup)+chip('auth/signup','Créer un compte',isSignup)+'</div><form id="authform"><input type="hidden" name="mode" value="'+(isSignup?'signup':'login')+'">'+(isSignup?'<input name="name" required maxlength="30" placeholder="Ton pseudo">':'')+'<input name="email" type="email" required placeholder="Email"><input name="password" type="password" required minlength="6" placeholder="Mot de passe (6 car. min)"><button type="submit" class="primary">'+(isSignup?'Créer mon compte':'Se connecter')+'</button></form>')
+  const isSignup=id==='signup',isReset=id==='reset'
+  if(isReset)return modal('<h2>Mot de passe oublié</h2><p>Entre ton adresse email pour recevoir un lien de réinitialisation.</p><form id="resetform"><input name="email" type="email" required placeholder="Ton email"><button type="submit" class="primary">Envoyer le lien</button></form><p>'+b('auth/login','Retour à la connexion','link')+'</p>')
+  return modal('<h2>'+(isSignup?'Créer un compte Revuu':'Connexion')+'</h2><div class="line">'+chip('auth/login','Se connecter',!isSignup)+chip('auth/signup','Créer un compte',isSignup)+'</div><form id="authform"><input type="hidden" name="mode" value="'+(isSignup?'signup':'login')+'">'+(isSignup?'<input name="name" required maxlength="30" placeholder="Ton pseudo">':'')+'<input name="email" type="email" required placeholder="Email"><input name="password" type="password" required minlength="6" placeholder="Mot de passe (6 car. min)"><button type="submit" class="primary">'+(isSignup?'Créer mon compte':'Se connecter')+'</button></form>'+(!isSignup?'<p>'+b('auth/reset','Mot de passe oublié ?','muted')+'</p>':''))
  }
+ if(op==='legal'){
+  const pages={
+   mentions:'<h2>Mentions légales</h2><p><strong>Revuu</strong> est un projet indépendant non commercial en phase de bêta, dédié au journal et à la critique de vidéos YouTube francophones.</p><p>Revuu n’héberge aucune vidéo : tous les liens renvoient directement vers YouTube. Les métadonnées de chaînes proviennent de répertoires ouverts (Stéphane Debove, data.gouv.fr CC BY-SA, Wikidata CC0).</p>',
+   privacy:'<h2>Confidentialité</h2><p>Revuu n’affiche <strong>aucune publicité</strong> et ne revend aucune donnée personnelle.</p><p>Lors de la création d’un compte, seul ton email (pour la connexion) et ton activité Revuu (profil, notes, critiques, listes) sont enregistrés sur Supabase (hébergement Europe, Irlande). Tu peux exporter ton journal en JSON à tout moment depuis ton profil.</p>',
+   cgu:'<h2>Conditions d’utilisation (Bêta)</h2><p>En publiant des critiques ou commentaires sur Revuu, tu t’engages à rester respectueux envers les créateurs et les autres membres (pas d’insultes, de harcèlement ni de spam).</p><p>Tout contenu abusif peut être signalé via l’icône drapeau et supprimé par la modération.</p>'
+  }
+  return modal(pages[id]||pages.mentions)
+ }
+ if(op==='report')return form('report','Signaler un contenu','<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'"><textarea name="reason" required maxlength="500" placeholder="Pourquoi signales-tu ce contenu ? (spam, insultes, spoiler non masqué…)"></textarea>','Envoyer le signalement')
+ if(op==='quickrate')return openQuickRate(true)
+ if(op==='qrate')return handleQuickRate(id,key)
  if(op==='logout'){
   await post('auth/logout',{})
   await init()
@@ -507,6 +521,47 @@ async function act(path){
  if(dlg.open&&op==='item')choose(id)
  else if(dlg.open&&open)video(V(open))
 }
+let quickQueue=[],quickDone=0
+function openQuickRate(reset=false){
+ if(reset){
+  const seen=new Set([...me.seen,...me.later,...me.logs.map(l=>l.id)])
+  const pool=[...new Set([...picks,...features,...Object.values(discovery).flat().map(v=>v.id),...vids.map(v=>v.id)])]
+  quickQueue=pool.filter(id=>!seen.has(id)&&V(id))
+  quickDone=0
+ }
+ const id=quickQueue[0],v=id&&V(id)
+ if(!v)return modal('<h2>Notation rapide terminée !</h2><p>Tu as parcouru toute la sélection ('+quickDone+' vidéo'+(quickDone>1?'s':'')+' enregistrée'+(quickDone>1?'s':'')+').</p><div class="line">'+btn('profile/'+me.id+'/stats','bar-chart-3','Voir mes stats','primary')+btn('explore','search','Explorer le catalogue','glass')+'</div>')
+ const starBtns=Array.from({length:10},(_,i)=>{
+  const r=(i+1)/2
+  return b('qrate/rate/'+id+'_'+r,'★ '+r)
+ }).join('')
+ modal('<div class="qr-card"><div class="row"><h2>Qu’as-tu pensé de cette vidéo ?</h2><span class="qr-progress">'+(quickDone?quickDone+' enregistrée'+(quickDone>1?'s':''):'1 clic pour noter')+'</span></div>'+
+ '<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div>'+
+ '<div><div class="muted">'+esc(v.channel)+'</div><div class="qr-title">'+esc(v.title)+'</div></div>'+
+ '<div class="qr-stars">'+starBtns+'</div>'+
+ '<div class="line wrap">'+btn('qrate/seen/'+id,'check','Déjà vu (sans note)','glass')+btn('qrate/later/'+id,'bookmark','À voir','chip')+btn('qrate/skip/'+id,'skip-forward','Pas vu / Passer','chip')+'</div></div>')
+}
+async function handleQuickRate(action,payload){
+ if(action==='skip'){quickQueue.shift();return openQuickRate(false)}
+ const [vid,rateStr]=payload.split('_')
+ if(action==='rate'){
+  const rating=Number(rateStr)
+  me.logs=[{key:uid(),time:Date.now(),id:vid,date:today(),value:'',tags:'',rating,spoiler:false},...me.logs]
+  if(!me.seen.includes(vid))me.seen.unshift(vid)
+  me.later=me.later.filter(x=>x!==vid)
+  quickDone++
+ }else if(action==='seen'){
+  if(!me.seen.includes(vid))me.seen.unshift(vid)
+  me.later=me.later.filter(x=>x!==vid)
+  quickDone++
+ }else if(action==='later'){
+  if(!me.later.includes(vid))me.later.unshift(vid)
+  quickDone++
+ }
+ await save()
+ quickQueue.shift()
+ openQuickRate(false)
+}
 let suggestionTimer,sequence=0
 function picker(){
  dlg.dataset.video=''
@@ -550,6 +605,17 @@ async function submit(f){
   if(res.confirmRequired)return notify('Compte créé ! Vérifie ton email pour confirmer.')
   await init()
   return notify('Connecté en tant que '+res.email)
+ }
+ if(f.id==='resetform'){
+  const r=await fetch('/api/auth/reset',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({email:d.email})})
+  if(!r.ok)return notify('Adresse email invalide.')
+  dlg.close()
+  return notify('Si un compte existe, un email de réinitialisation a été envoyé.')
+ }
+ if(f.id==='report'){
+  await post('report',{type:d.type,key:d.key,reason:d.reason})
+  dlg.close()
+  return notify('Signalement transmis à la modération. Merci !')
  }
  if(!value&&f.id!=='log')return notify('Ce champ est obligatoire.')
  if(f.id==='propose'){

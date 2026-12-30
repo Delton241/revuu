@@ -98,6 +98,7 @@ app.use('/api',async(req,res,next)=>{
  next()
 })
 db.exec("CREATE TABLE IF NOT EXISTS proposals(handle TEXT PRIMARY KEY, created INTEGER NOT NULL, state TEXT DEFAULT 'pending')")
+db.exec("CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT, reporter TEXT, target_type TEXT NOT NULL, target_key TEXT NOT NULL, reason TEXT, created INTEGER NOT NULL)")
 app.post('/api/proposals',(req,res)=>{
  const handle=String(req.body?.handle||'').trim().normalize('NFC').replace(/^@/,'').toLowerCase()
  if(!/^[\p{L}\p{N}][\p{L}\p{N}_.-]{1,39}$/u.test(handle)||/^(youtube\.com|youtu\.be|www\.)/.test(handle))return res.sendStatus(400)
@@ -165,6 +166,27 @@ app.post('/api/auth/login',async(req,res)=>{
 })
 app.post('/api/auth/logout',(req,res)=>{
  res.clearCookie('revuu');res.clearCookie('revuu_jwt');res.clearCookie('revuu_ref')
+ res.json({ok:true})
+})
+app.post('/api/auth/reset',async(req,res)=>{
+ if(!SB_ON)return res.status(503).json({error:'Supabase non configuré'})
+ const email=String(req.body?.email||'').trim().toLowerCase()
+ if(!email.includes('@'))return res.status(400).json({error:'Adresse email invalide.'})
+ await sbAuth('/recover',{email})
+ res.json({ok:true})
+})
+app.post('/api/report',async(req,res)=>{
+ const targetType=String(req.body?.type||'')
+ const targetKey=String(req.body?.key||'').trim().slice(0,80)
+ const reason=String(req.body?.reason||'').trim().slice(0,500)
+ if(!['review','comment'].includes(targetType)||!targetKey)return res.sendStatus(400)
+ if(CLOUD){
+  if(!req.sb)return res.status(401).json({error:'Connexion requise'})
+  const r=await sbRest('/reports',{method:'POST',jwt:req.sb.jwt,body:{reporter:req.sb.user.id,target_type:targetType,target_key:targetKey,reason}})
+  if(!r.ok)return res.sendStatus(500)
+  return res.json({ok:true})
+ }
+ db.prepare('INSERT INTO reports(reporter,target_type,target_key,reason,created) VALUES(?,?,?,?,?)').run(req.user.id,targetType,targetKey,reason,Date.now())
  res.json({ok:true})
 })
 app.get('/api/state',async(req,res)=>{
