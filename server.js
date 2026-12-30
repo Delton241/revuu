@@ -8,6 +8,7 @@ const CLOUD=SB_ON&&process.env.CLOUD_PERSIST==='1'
 const STRIPE_KEY=process.env.STRIPE_SECRET_KEY||''
 const STRIPE_WEBHOOK=process.env.STRIPE_WEBHOOK_SECRET||''
 const STRIPE_PRICE=process.env.STRIPE_PRICE_ID_MONTHLY||''
+const STRIPE_PRICE_YEARLY=process.env.STRIPE_PRICE_ID_YEARLY||''
 const STRIPE_ON=Boolean(STRIPE_KEY&&STRIPE_PRICE)
 const GOOGLE_ON=SB_ON&&process.env.GOOGLE_AUTH==='1'
 app.set('trust proxy',1)
@@ -241,9 +242,10 @@ app.post('/api/stripe/checkout',async(req,res)=>{
  if(!STRIPE_ON)return res.status(503).json({error:'Stripe non configuré'})
  if(CLOUD&&!req.sb)return res.status(401).json({error:'Connexion requise'})
  const origin=req.protocol+'://'+req.get('host')
+ const priceId=req.body?.plan==='year'&&STRIPE_PRICE_YEARLY?STRIPE_PRICE_YEARLY:STRIPE_PRICE
  const body=new URLSearchParams({
   mode:'subscription',
-  'line_items[0][price]':STRIPE_PRICE,
+  'line_items[0][price]':priceId,
   'line_items[0][quantity]':'1',
   success_url:origin+'/#profile/'+(req.user.id||'')+'/stats',
   cancel_url:origin+'/#profile/'+(req.user.id||'')+'/stats',
@@ -304,7 +306,8 @@ app.get('/api/state',async(req,res)=>{
  if(!cachedThemes||Date.now()-cachedThemesAt>300000){cachedThemes=channelsMeta.summary(library.indexedChannels());cachedThemesAt=Date.now()}
  const themes=cachedThemes
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
- res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
+ const safePeople=people.map(p=>p.id===req.user.id?p:{...p,notes:undefined})
+ res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,stripeYearly:Boolean(STRIPE_KEY&&STRIPE_PRICE_YEARLY),email:req.user.email||''},people:safePeople,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
 })
 app.get('/api/search',async(req,res)=>{
  spotlight.load()
@@ -317,8 +320,14 @@ app.get('/api/search',async(req,res)=>{
 app.post('/api/save',async(req,res)=>{
  if(CLOUD&&!req.sb)return res.status(401).json({error:'Connecte-toi pour enregistrer ton journal.'})
  let u=req.body
- if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='email'||k==='avatar')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
+ if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
+ if(u.accent!==undefined&&(typeof u.accent!=='string'||(u.accent&&!/^#[0-9a-fA-F]{6}$/.test(u.accent))))return res.sendStatus(400)
+ if(u.banner!==undefined&&(typeof u.banner!=='string'||u.banner.length>32))return res.sendStatus(400)
+ if(u.notes!==undefined){
+  if(!u.notes||typeof u.notes!=='object'||Array.isArray(u.notes))return res.sendStatus(400)
+  for(const [nk,nv] of Object.entries(u.notes))if(typeof nv!=='string'||nv.length>500)u.notes[nk]=String(nv||'').slice(0,500)
+ }
  const isPreset=!u.avatar||/^\/avatars\/[a-z0-9_-]+\.jpg$/.test(u.avatar)
  const isCustom=typeof u.avatar==='string'&&u.avatar.length<=60000&&/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar)
  const unchangedAvatar=u.avatar===req.user.avatar

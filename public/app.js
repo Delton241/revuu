@@ -195,6 +195,24 @@ function formatHours(totalMins){
  if(!h)return m+' min'
  return h.toLocaleString('fr-FR')+' h'+(m?' '+String(m).padStart(2,'0'):'')
 }
+function heatmapHtml(p){
+ const counts=new Map()
+ for(const l of p.logs||[]){const k=(l.date||'').slice(0,10);if(k)counts.set(k,(counts.get(k)||0)+1)}
+ const now=new Date(),cells=[]
+ let curStreak=0,bestStreak=0,run=0
+ for(let i=364;i>=0;i--){
+  const d=new Date(now.getFullYear(),now.getMonth(),now.getDate()-i)
+  const k=d.toISOString().slice(0,10)
+  const n=counts.get(k)||0
+  if(n){run++;if(run>bestStreak)bestStreak=run}else run=0
+  if(i===0)curStreak=run
+  const lv=n>=4?4:n>=2?3:n===1?2:0
+  cells.push('<i class="hm-c lv'+lv+'" title="'+k+(n?' : '+n+' vidéo'+(n>1?'s':''):' : aucune vidéo')+'"></i>')
+ }
+ const locked=authInfo.cloud&&!p.plus&&p===me
+ return '<div class="stats-panel hm-panel"><div class="row" style="margin:0 0 12px"><h3>Activité sur 365 jours</h3><div class="hm-streaks"><span>🔥 Série : <b>'+curStreak+' j</b></span><span>🏆 Record : <b>'+bestStreak+' j</b></span></div></div>'+
+  '<div class="hm-wrap'+(locked?' is-locked':'')+'"><div class="hm-grid">'+cells.join('')+'</div>'+(locked?'<div class="hm-lock-ov">'+btn('plusinfo','crown','Débloquer le calendrier 365j · Revuu+','primary')+'</div>':'')+'</div></div>'
+}
 function statsView(p,logs,ratings){
  const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
  const videos=allIds.map(V).filter(Boolean)
@@ -261,7 +279,8 @@ function statsView(p,logs,ratings){
   const n=byTier[k],pct=Math.round(n*100/tierTotal)
   return '<div class="tier-stat"><div class="row"><span class="tier-badge '+k+'">'+icon(sym)+label+'</span><b>'+n+' ('+pct+'%)</b></div><div class="progress '+k+'"><i style="width:'+pct+'%"></i></div></div>'
  }).join('')+'</div>':empty('Aucune donnée d’abonnés associée à tes visionnages pour le moment.'))+'</div>'+
- '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · 1,99 €/mois</span><h3>Rewind mensuel & annuel</h3><p>Soutiens un projet 100 % indépendant et débloque ton Rewind mensuel et annuel partageable ainsi qu’un badge Revuu+ sur ton profil.</p></div><div class="line wrap">'+
+ heatmapHtml(p)+
+ '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · 1,99 €/mois</span><h3>Soutiens Revuu & personnalise tout</h3><p>Bannière & couleur de profil, Top 8 favoris, Rewind illimité, calendrier 365 jours, notes privées, photo perso et badge Revuu+.</p></div><div class="line wrap">'+
  btn('rewind/'+p.id+'/month/0','sparkles','Voir le Rewind','primary')+
  (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('stripe-checkout','crown','Passer à Revuu+ (1,99 €/mois)','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
  btn('plusinfo','info','Infos','chip')+'</div></div>'
@@ -504,12 +523,13 @@ function profile(p,tab=''){
  ]
  let favBlock=''
  if(!tab){
-  const favVids=from(p.fav).slice(0,4)
+  const maxFav=p.plus?8:4
+  const favVids=from(p.fav).slice(0,maxFav)
   const slots=favVids.map(card)
-  if(own&&slots.length<4){
-   for(let i=slots.length;i<4;i++)slots.push(b('explore','<span>'+icon('plus')+'<b>Ajouter un favori</b></span>','fav-slot','Explorer pour épingler'))
+  if(own&&slots.length<maxFav){
+   for(let i=slots.length;i<maxFav;i++)slots.push(b('explore','<span>'+icon('plus')+'<b>Ajouter un favori</b></span>','fav-slot','Explorer pour épingler'))
   }
-  favBlock='<div class="row" style="margin:18px 0 12px"><h3>Top 4 favoris</h3>'+(favVids.length?btn('share-top4/'+p.id,'image','Partager (PNG)','chip'):'')+'</div>'+
+  favBlock='<div class="row" style="margin:18px 0 12px"><h3>Top '+maxFav+' favoris</h3><div class="line" style="margin:0">'+(own&&!p.plus?btn('plusinfo','crown','Passer au Top 8','chip'):'')+(favVids.length?btn('share-top4/'+p.id,'image','Partager (PNG)','chip'):'')+'</div></div>'+
    (slots.length?'<div class="grid fav-grid">'+slots.join('')+'</div>':empty('Aucun favori épinglé pour le moment.'))+
    badgesShowcase(p)+
    title('Activité récente')+(logs.length?reviews(logs.slice(0,5)):(own?'<div class="empty-cta"><p>Ton journal est encore vide.</p><div class="line wrap">'+btn('quickrate','zap','Notation rapide','primary')+btn('explore','compass','Explorer','glass')+'</div></div>':empty('Aucune entrée pour le moment.')))
@@ -521,7 +541,9 @@ function profile(p,tab=''){
   :tab?grid(from(p[tab]||[]))
   :favBlock
  const rwBanner=own&&window.RevuuRewind?RevuuRewind.eventBanner(p,{icon,btn}):''
- return '<section class="profile-page">'+rwBanner+'<div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ const pStyle=p.accent?' style="--p-accent:'+esc(p.accent)+'"':''
+ const pBanner=p.banner?'<div class="profile-banner-bg"><img src="https://i.ytimg.com/vi/'+esc(p.banner)+'/hqdefault.jpg" alt=""></div>':''
+ return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
  '<div class="profile-kpis"><div><b>'+numberFR(p.seen.length)+'</b><span>Vues</span></div><div><b>'+numberFR(p.logs.length)+'</b><span>Journal</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(followers))+'</b><span>'+(avg?'Moyenne':'Abonné'+(followers>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
@@ -647,7 +669,7 @@ function startHeroAuto(){
   const active=features.map(V).filter(Boolean)
   if(active.length<2)return
   const v=active[hero%active.length]
-  el.outerHTML='<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+active.map((_,i)=>b('slide/'+i,'',hero%active.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'
+  el.outerHTML='<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+active.map((hv,i)=>b('slide/'+i,'<img src="https://i.ytimg.com/vi/'+esc(hv.id)+'/mqdefault.jpg" alt="">',hero%active.length===i?'dot current':'dot','Sélection '+(i+1)+' : '+hv.title)).join('')+'</div></div>'
   icons()
  },7000)
 }
@@ -672,8 +694,9 @@ function drawVideoPage(v,related=[]){
  '<div class="panel-rating"><div><strong>'+(avg?'★ '+avg.toFixed(2):'—')+'</strong><span>'+(avg?'/ 5':'Pas encore notée')+'</span></div><span>'+ratings.length+' note'+(ratings.length>1?'s':'')+'</span></div>'+
  (ratings.length?'<div class="mini-hist">'+dist.map((n,i)=>'<i title="★ '+((i+1)/2)+' : '+n+'" style="height:'+Math.max(6,Math.round(n*100/maxD))+'%"></i>').join('')+'</div>':'')+
  quickStars+logCta+
- '<div class="panel-grid">'+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active':'')).join('')+'</div>'+
+ '<div class="panel-grid">'+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin',me.plus?'Top 8':'Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active':'')).join('')+'</div>'+
  '<div class="line">'+btn('choose/'+v.id,'list-plus','Liste','glass full')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div>'+
+ (!isGuest()?((!authInfo.cloud||me.plus)?'<form id="privnote" class="priv-note-box"><input type="hidden" name="video" value="'+v.id+'"><label>'+icon('lock')+' Note privée (timestamps, mémo…)</label><textarea name="value" maxlength="500" placeholder="Visible uniquement par toi…">'+esc(me.notes?.[v.id]||'')+'</textarea><button type="submit" class="chip full">Enregistrer la note</button></form>':btn('plusinfo','lock','Ajouter une note privée · Revuu+','chip full')):'')+
  '</div></div></section>'+credit
  icons()
 }
@@ -782,7 +805,7 @@ async function act(path){
  }
  if(op==='stripe-checkout'){
   if(requireAuth('Connecte-toi pour passer à Revuu+.'))return
-  const r=await post('stripe/checkout',{})
+  const r=await post('stripe/checkout',{plan:id==='year'?'year':'month'})
   if(r.url)location.href=r.url
   return
  }
@@ -810,9 +833,9 @@ async function act(path){
  }
  if(op==='plusinfo'){
   const cta=authInfo.stripe
-   ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):btn('stripe-checkout','crown','Passer à Revuu+ · 1,99 €/mois','primary full'))
+   ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):'<div class="plus-plans">'+btn('stripe-checkout/month','crown','1,99 € / mois','glass full')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary full'):'')+'</div>')
    :(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver Revuu+ (test)':'Tester Revuu+ (local)','primary full'):'')
-  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel illimité</strong> : accède à tes récaps et archives toute l’année, même en dehors des fenêtres d’ouverture.</li><li><strong>Photo de profil personnalisée</strong> : importe ta propre photo en plus des mascottes Revuu.</li><li><strong>Badge Revuu+</strong> : un tag premium discret sur ton profil et à côté de tes critiques.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
+  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Bannière & couleur de profil</strong> : personnalise le fond et la teinte signature de ta page.</li><li><strong>Top 8 favoris</strong> : épingle jusqu’à 8 vidéos cultes (au lieu de 4).</li><li><strong>Rewind mensuel & annuel illimité</strong> : accède à tes récaps et archives toute l’année.</li><li><strong>Calendrier 365 jours & séries</strong> : ta heatmap d’activité façon GitHub + record de streak.</li><li><strong>Notes privées</strong> : garde tes timestamps et mémos privés sur chaque vidéo.</li><li><strong>Photo perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
  }
  if(op==='export'){
   if(requireAuth())return
@@ -870,7 +893,13 @@ async function act(path){
   const canCustom=!authInfo.cloud||me.plus
   const customCtrl=canCustom?'<label class="glass file-btn">'+icon('camera')+'Photo perso<input type="file" id="avatar-file" accept="image/*" hidden></label>':btn('plusinfo','lock','Photo perso · Revuu+','chip')
   const gallery='<div class="avatar-gallery">'+PRESET_AVATARS.map(([src,lbl])=>b('pick-avatar/'+src,'<img src="'+src+'" alt="'+esc(lbl)+'">','avatar-opt'+(me.avatar===src?' chosen':''),lbl)).join('')+'</div>'
-  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap">'+customCtrl+btn('clear-avatar','trash-2','Initiale','chip')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><p class="muted" style="margin:0 0 8px;font-size:12px">Choisis une mascotte Revuu :</p>'+gallery+'<label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
+  const accents=[['','Défaut'],['#ffd578','Or'],['#ff5e9c','Rose'],['#38e8ff','Cyan'],['#bdabff','Violet'],['#3ef0a5','Menthe']]
+  const bannerVids=from([...new Set([...me.fav,...me.seen.slice(0,6),...me.logs.slice(0,6).map(l=>l.id)])]).slice(0,6)
+  const plusCustom=canCustom
+   ?'<p class="muted" style="margin:10px 0 8px;font-size:12px">Couleur signature de ton profil :</p><div class="accent-picks">'+accents.map(([c,l])=>'<button type="button" class="accent-dot'+((me.accent||'')===c?' chosen':'')+'" data-act="pick-accent/'+c+'" style="--c:'+(c||'#d2fe50')+'" title="'+l+'"></button>').join('')+'</div><input type="hidden" name="accent" id="accent-val" value="'+esc(me.accent||'')+'">'+
+    '<p class="muted" style="margin:12px 0 8px;font-size:12px">Bannière de profil (depuis tes vidéos) :</p><div class="banner-picks"><button type="button" class="banner-opt'+(!me.banner?' chosen':'')+'" data-act="pick-banner/">Aucune</button>'+bannerVids.map(v=>'<button type="button" class="banner-opt'+(me.banner===v.id?' chosen':'')+'" data-act="pick-banner/'+v.id+'" title="'+esc(v.title)+'"><img src="https://i.ytimg.com/vi/'+esc(v.id)+'/mqdefault.jpg" alt=""></button>').join('')+'</div><input type="hidden" name="banner" id="banner-val" value="'+esc(me.banner||'')+'">'
+   :'<div style="margin:12px 0">'+btn('plusinfo','crown','Bannière & couleur de profil · Revuu+','chip full')+'</div>'
+  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap">'+customCtrl+btn('clear-avatar','trash-2','Initiale','chip')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><p class="muted" style="margin:0 0 8px;font-size:12px">Choisis une mascotte Revuu :</p>'+gallery+plusCustom+'<label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
   const fileInput=$('#avatar-file')
   if(fileInput)fileInput.onchange=e=>{
    const file=e.target.files?.[0]
@@ -900,6 +929,18 @@ async function act(path){
   dlg.querySelectorAll('.avatar-opt').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-avatar/'+src))
   return
  }
+ if(op==='pick-accent'){
+  const c=path.slice(12)
+  if($('#accent-val'))$('#accent-val').value=c
+  dlg.querySelectorAll('.accent-dot').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-accent/'+c))
+  return
+ }
+ if(op==='pick-banner'){
+  const bId=path.slice(12)
+  if($('#banner-val'))$('#banner-val').value=bId
+  dlg.querySelectorAll('.banner-opt').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-banner/'+bId))
+  return
+ }
  if(op==='clear-avatar'){
   if($('#avatar-val'))$('#avatar-val').value=''
   if($('#avatar-prev'))$('#avatar-prev').textContent=(me.name||'?').slice(0,1).toUpperCase()
@@ -908,7 +949,7 @@ async function act(path){
  }
  if(['later','seen','likes','fav','channels','follow','heart'].includes(op)){
  if(requireAuth())return
- if(op==='fav'&&me.fav.length>=4&&!me.fav.includes(id))return notify('Retire d’abord un de tes quatre favoris.')
+ if(op==='fav'&&me.fav.length>=(me.plus?8:4)&&!me.fav.includes(id))return notify(me.plus?'Retire d’abord un de tes huit favoris.':'Limite de 4 favoris atteinte (passe à Revuu+ pour le Top 8 !)')
  toggle(me[op==='heart'?'hearts':op],id)
  if(op==='seen'&&me.seen.includes(id))me.later=me.later.filter(x=>x!==id)
  }else if(op==='remove'){
@@ -1029,7 +1070,8 @@ async function submit(f){
   return notify(r.added?'Suggestion enregistrée pour examen.':'Cette chaîne a déjà été proposée.')
  }
  let key=uid(),time=Date.now()
- if(f.id==='edit'){me.name=value;me.bio=d.bio;me.avatar=d.avatar||''}
+ if(f.id==='edit'){me.name=value;me.bio=d.bio;me.avatar=d.avatar||'';if(d.accent!==undefined)me.accent=d.accent||'';if(d.banner!==undefined)me.banner=d.banner||''}
+ if(f.id==='privnote'){me.notes=me.notes||{};if(value)me.notes[d.video]=value;else delete me.notes[d.video];await save();return notify('Note privée enregistrée.')}
  if(f.id==='log'){
  let prev=me.logs.find(l=>l.key===d.key)
  me.logs=[{key:d.key||key,time:prev?.time||time,id:d.video,date:d.date,value,tags:d.tags,rating:stars,spoiler:!!d.spoiler},...me.logs.filter(l=>l!==prev)]
