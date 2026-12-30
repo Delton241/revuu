@@ -36,7 +36,8 @@ def extract_linked_channels(cid):
 
 def inspect_candidate(cid, min_subs):
     try:
-        r = requests.get(f'https://www.youtube.com/channel/{cid}/videos?hl=fr', headers=HEADERS, cookies=COOKIES, timeout=18)
+        # Utiliser hl=en pour éviter que YouTube auto-traduise les chaînes anglophones en français
+        r = requests.get(f'https://www.youtube.com/channel/{cid}/videos?hl=en', headers=HEADERS, cookies=COOKIES, timeout=18)
         if r.status_code != 200:
             return None
         html = r.text
@@ -48,7 +49,21 @@ def inspect_candidate(cid, min_subs):
         if meta.get('externalId') != cid:
             return None
         name = (meta.get('title') or '').strip()
-        subs = parse_subs_from_header(d.get('header', {}))
+        subs = 0
+        for x in archive.walk(d.get('header', {})):
+            for field in ('accessibilityLabel', 'content', 'simpleText'):
+                label = str(x.get(field, '') or '')
+                if 'subscrib' not in label.lower() and 'abonn' not in label.lower():
+                    continue
+                ms = re.search(r"([\d ,.\u00a0\u202f]+)\s*(k|m|millions?|milliers?)?[\s\u00a0\u202f]*(?:d[’'])?(?:subscrib|abonn)", label.lower())
+                if ms:
+                    raw = re.sub(r'[\s\u00a0\u202f]', '', ms[1]).replace(',', '.')
+                    if re.fullmatch(r'\d+(?:\.\d+)?', raw):
+                        u = ms[2] or ''
+                        subs = int(round(float(raw) * (1000 if u == 'k' or u.startswith('millier') else 1000000 if u.startswith('m') else 1)))
+                        break
+            if subs:
+                break
         if not name or subs < min_subs:
             return None
         tab = next((x['tabRenderer'] for x in archive.walk(d.get('contents', {})) if x.get('tabRenderer', {}).get('selected')), None)
