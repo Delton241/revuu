@@ -1,8 +1,8 @@
 FROM node:24-slim
 RUN apt-get update && apt-get install -y --no-install-recommends curl ca-certificates && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
-ARG VIDEOS_DB_URL=https://github.com/Delton241/revuu/releases/download/v0.1-beta/videos.beta.db
-RUN curl -fsSL "$VIDEOS_DB_URL" -o videos.beta.db
+ARG VIDEOS_DB_URL=https://github.com/Delton241/revuu/releases/download/v0.1-beta/videos.beta.db.gz
+RUN curl -fsSL "$VIDEOS_DB_URL" | gunzip > videos.beta.db
 COPY package*.json ./
 RUN npm ci --omit=dev
 COPY server.js library.js spotlight.js channels.js independent.json creators.json channels.json ./

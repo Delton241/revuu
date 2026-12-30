@@ -6,6 +6,8 @@ const cols='id,title,channel,channelId,dur'
 const lookup=lib.prepare('SELECT '+cols+' FROM library WHERE id=?')
 const find=id=>lookup.get(id)
 const clean=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'')
+const ftsWords=s=>(String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]+/g)||[]).slice(0,12)
+const hasTerm=lib.prepare("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").get()
 let cached,cachedIds,themeCache=new Map(),version=-1
 const dataVersion=lib.prepare('pragma data_version')
 function indexedChannels(){
@@ -13,6 +15,14 @@ function indexedChannels(){
  if(cachedIds&&version===current)return cachedIds
  cachedIds=new Set(lib.prepare('SELECT DISTINCT channelId FROM library').all().map(r=>r.channelId))
  return cachedIds
+}
+function matchQuery(q){
+ if(hasTerm){
+  const term=clean(q).slice(0,200)
+  return term.length>=3?'"'+term+'"':''
+ }
+ const words=ftsWords(q)
+ return words.length?words.map(w=>'"'+w+'"*').join(' '):''
 }
 function quickSearch(q){
  const term=clean(q).slice(0,80)
@@ -23,8 +33,9 @@ function quickSearch(q){
   themeCache.clear();version=current
  }
  const channels=cached.map(x=>x.channel).filter(c=>clean(c).includes(term)).slice(0,4)
- const results=term.length>=3
-  ?lib.prepare('SELECT '+cols+' FROM library WHERE rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ? LIMIT 80) ORDER BY position, rowid LIMIT 6').all('"'+term+'"')
+ const mq=matchQuery(q)
+ const results=mq
+  ?lib.prepare('SELECT '+cols+' FROM library WHERE rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ? LIMIT 80) ORDER BY position, rowid LIMIT 6').all(mq)
   :(channels.length?lib.prepare('SELECT '+cols+' FROM library WHERE channel=? ORDER BY position LIMIT 5').all(channels[0]):[])
  return {channels,results}
 }
@@ -37,8 +48,11 @@ function search({q,channel,filter,theme,page,sort,quick},me,users){
   const ids=channelsMeta.channelsForTheme(String(theme))
   add('channelId IN (SELECT value FROM json_each(?))',JSON.stringify(ids))
  }
- if(term.length>=3)add('rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?)', '"'+term+'"')
- else if(term)add('instr(term,?)>0',term)
+ const mq=matchQuery(q)
+ if(mq)add('rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?)', mq)
+ else if(term&&hasTerm)add('instr(term,?)>0',term)
+ else if(term)add('(lower(title) LIKE ? OR lower(channel) LIKE ?)',undefined)
+ if(!mq&&term&&!hasTerm){const like='%'+term+'%';params.push(like,like)}
  let scores=new Map()
  if(filter==='top'){
   for(const p of users){

@@ -16,16 +16,16 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.12'
-      - name: Télécharger videos.beta.db depuis la release v0.1-beta
+      - name: Télécharger videos.beta.db.gz depuis la release v0.1-beta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release download v0.1-beta -p videos.beta.db
+        run: gh release download v0.1-beta -p videos.beta.db.gz && gunzip -f videos.beta.db.gz
       - name: Synchroniser les dernières vidéos RSS (hors Shorts)
         run: python -X utf8 sync_rss.py --db videos.beta.db --limit 120
-      - name: Mettre à jour la release v0.1-beta
+      - name: Compresser et mettre à jour la release v0.1-beta
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: gh release upload v0.1-beta videos.beta.db --clobber
+        run: gzip -6 -f videos.beta.db && gh release upload v0.1-beta videos.beta.db.gz --clobber
       - name: Déclencher redéploiement Render (optionnel)
         if: ${{ secrets.RENDER_DEPLOY_HOOK != '' }}
         run: curl -fsS -X POST "${{ secrets.RENDER_DEPLOY_HOOK }}"

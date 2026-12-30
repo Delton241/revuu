@@ -81,6 +81,7 @@ def main():
     added = 0
     errors = 0
 
+    has_term = bool(vdb.execute("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").fetchone())
     with cf.ThreadPoolExecutor(6) as pool:
         for cid, entries, err in pool.map(fetch_feed, [c for c, _ in targets]):
             if err:
@@ -91,12 +92,17 @@ def main():
             for idx, (vid, title) in enumerate(entries):
                 if vdb.execute('SELECT 1 FROM library WHERE id=?', (vid,)).fetchone():
                     continue
-                # position négative pour apparaître en tête des plus récentes
-                pos = -1000 + idx
-                new_rows.append((vid, title, cname, cid, '', 0, norm_term(cname, title), pos))
+                pos = 0
+                if has_term:
+                    new_rows.append((vid, title, cname, cid, '', 0, norm_term(cname, title), pos))
+                else:
+                    new_rows.append((vid, title, cname, cid, '', 0, pos))
             if new_rows:
                 with vdb:
-                    vdb.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?,?)', new_rows)
+                    q = 'INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?,?)' if has_term else 'INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?)'
+                    vdb.executemany(q, new_rows)
+                    if not has_term:
+                        vdb.execute("INSERT INTO lookup(lookup) VALUES('rebuild')")
                 added += len(new_rows)
 
     vdb.close()
