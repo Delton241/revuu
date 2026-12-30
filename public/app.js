@@ -448,6 +448,39 @@ function affinityBetween(a,b){
  }
  return {pct,shared:shared.length}
 }
+function computeBadges(p){
+ const logs=p.logs||[],seen=p.seen||[]
+ const allIds=[...new Set([...seen,...logs.map(l=>l.id)])]
+ const vidsAll=allIds.map(V).filter(Boolean)
+ const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):vidsAll.reduce((s,v)=>s+mins(v),0)
+ const reviews=logs.filter(l=>l.value&&l.value.trim()).length
+ const ratings=logs.filter(l=>l.rating).length
+ const creators=new Set(vidsAll.map(v=>v.channel)).size
+ const disc=vidsAll.filter(v=>v.tier==='rising'||v.tier==='talent').length
+ const follows=(p.follow?.length||0)+(p.channels?.length||0)
+ const list=[
+  {id:'first',name:'Premier Clap',desc:'Journalise ta 1re vidéo',ico:'clapperboard',color:'#d2fe50',cur:logs.length,max:1},
+  {id:'cine',name:'Cinéphile YT',desc:'Regarde 10 vidéos',ico:'film',color:'#38e8ff',cur:allIds.length,max:10},
+  {id:'binge',name:'Binge-Watcher',desc:'Regarde 50 vidéos',ico:'flame',color:'#ff6b9d',cur:allIds.length,max:50},
+  {id:'marathon',name:'Marathonien',desc:'Cumule 24h de visionnage',ico:'clock',color:'#bdabff',cur:Math.floor(totalMins/60),max:24,unit:'h'},
+  {id:'plume',name:'Plume d’Or',desc:'Écris 5 critiques',ico:'feather',color:'#ffd578',cur:reviews,max:5},
+  {id:'curateur',name:'Curateur',desc:'Crée ta 1re liste',ico:'list-checks',color:'#3ef0a5',cur:(p.lists||[]).length,max:1},
+  {id:'top4',name:'Top 4 Complet',desc:'Épingle 4 vidéos favorites',ico:'pin',color:'#ff5e9c',cur:(p.fav||[]).length,max:4},
+  {id:'explo',name:'Explorateur',desc:'Découvre 10 créateurs',ico:'compass',color:'#638cff',cur:creators,max:10},
+  {id:'pepite',name:'Chasseur de Pépites',desc:'Regarde 3 Stars montantes / Talents',ico:'trending-up',color:'#d2fe50',cur:disc,max:3},
+  {id:'social',name:'Sociable',desc:'Suis 3 membres ou chaînes',ico:'users',color:'#c09bff',cur:follows,max:3},
+  {id:'critic',name:'Critique Assidu',desc:'Note 15 vidéos',ico:'star',color:'#ffb83d',cur:ratings,max:15},
+  {id:'plus',name:'Fondateur Revuu+',desc:'Soutient le projet avec Revuu+',ico:'crown',color:'#ffd578',cur:p.plus?1:0,max:1}
+ ]
+ return list.map(x=>({...x,done:x.cur>=x.max,pct:Math.min(100,Math.round(x.cur*100/x.max))}))
+}
+function badgesShowcase(p){
+ const all=computeBadges(p)
+ const unlocked=all.filter(x=>x.done).length
+ return '<div class="badges-section"><div class="row" style="margin:22px 0 12px"><h3><i class="sec-ico" style="background:linear-gradient(135deg,#ffd578,#ff6b9d);color:#1a0c14">'+icon('award')+'</i>Badges & Succès</h3><span class="badges-count">'+unlocked+' / '+all.length+' débloqués</span></div><div class="badges-grid">'+
+  all.map(x=>'<div class="badge-card'+(x.done?' unlocked':'')+'" style="--bc:'+x.color+'"><div class="badge-ico">'+icon(x.ico)+'</div><div class="badge-body"><b>'+esc(x.name)+'</b><span>'+esc(x.desc)+'</span>'+(x.done?'<em class="badge-done">'+icon('check')+' Débloqué</em>':'<div class="badge-prog"><div class="badge-bar"><i style="width:'+x.pct+'%"></i></div><small>'+Math.min(x.cur,x.max)+(x.unit||'')+' / '+x.max+(x.unit||'')+'</small></div>')+'</div></div>').join('')+
+ '</div></div>'
+}
 function profile(p,tab=''){
  const own=p===me,logs=flat('logs').filter(l=>l.user===p),ratings=logs.filter(l=>l.rating)
  const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
@@ -478,6 +511,7 @@ function profile(p,tab=''){
   }
   favBlock='<div class="row" style="margin:18px 0 12px"><h3>Top 4 favoris</h3>'+(favVids.length?btn('share-top4/'+p.id,'image','Partager (PNG)','chip'):'')+'</div>'+
    (slots.length?'<div class="grid fav-grid">'+slots.join('')+'</div>':empty('Aucun favori épinglé pour le moment.'))+
+   badgesShowcase(p)+
    title('Activité récente')+(logs.length?reviews(logs.slice(0,5)):(own?'<div class="empty-cta"><p>Ton journal est encore vide.</p><div class="line wrap">'+btn('quickrate','zap','Notation rapide','primary')+btn('explore','compass','Explorer','glass')+'</div></div>':empty('Aucune entrée pour le moment.')))
  }
  const content=tab==='logs'?reviews(logs)
