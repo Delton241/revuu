@@ -95,8 +95,9 @@ function home(){
  const friendLogs=!isGuest()?flat('logs').filter(l=>l.user!==me&&(me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel))).slice(0,4):[]
  const friendsBlock=friendLogs.length?title('Vu récemment par tes abonnements',btn('feed/follow','arrow-up-right','Voir l’activité','link'))+reviews(friendLogs)+'</section>':''
  const longList=(discovery.longEvening&&discovery.longEvening.length?discovery.longEvening:vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id))).slice(0,5)
+ const rwBanner=!isGuest()&&window.RevuuRewind?RevuuRewind.eventBanner(me,{icon,btn}):''
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
- themeStrip()+onboard+myLater+friendsBlock+
+ themeStrip()+rwBanner+onboard+myLater+friendsBlock+
  title('La sélection Revuu','<div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div>')+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
  title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(longList)+'</section>'+
@@ -265,73 +266,67 @@ function statsView(p,logs,ratings){
  (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('stripe-checkout','crown','Passer à Revuu+ (1,99 €/mois)','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
  btn('plusinfo','info','Infos','chip')+'</div></div>'
 }
-let lastRewind=null
-function rewindStats(p,mode,shift){
- const now=new Date()
- let key,label
- if(mode==='year'){
-  const y=now.getFullYear()+shift
-  key=String(y);label=String(y)
- }else{
-  const d=new Date(now.getFullYear(),now.getMonth()+shift,1)
-  key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')
-  label=d.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
-  label=label[0].toUpperCase()+label.slice(1)
- }
- const logs=p.logs.filter(l=>(l.date||'').startsWith(key))
- const vidsList=logs.map(l=>({l,v:V(l.id)})).filter(x=>x.v)
- const totalMins=vidsList.reduce((s,x)=>s+mins(x.v),0)
- const ratings=logs.filter(l=>l.rating)
- const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
- const creators=new Map(),themes=new Map()
- for(const {v} of vidsList){
-  const c=creators.get(v.channel)||{name:v.channel,count:0,mins:0}
-  c.count++;c.mins+=mins(v);creators.set(v.channel,c)
-  for(const t of v.themes||[]){
-   const th=themes.get(t)||{id:t,count:0}
-   th.count++;themes.set(t,th)
-  }
- }
- const topCreator=[...creators.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins)[0]||null
- const topTheme=[...themes.values()].sort((a,b)=>b.count-a.count)[0]||null
- const favEntry=[...vidsList].sort((a,b)=>(b.l.rating||0)-(a.l.rating||0)||mins(b.v)-mins(a.v))[0]||null
- const reviewsCount=logs.filter(l=>l.value&&l.value.trim()).length
- return {p,mode,shift,key,label,count:vidsList.length,totalMins,creatorsCount:creators.size,avg,ratingsCount:ratings.length,reviewsCount,topCreator,topTheme,favEntry}
+let rewindState={uid:'',mode:'month',shift:0,slide:0,preview:false,data:null,slides:[]}
+function rewindHelpers(){
+ return {V,mins,themeLabel,tierOf:v=>v&&v.tier||'',esc,numberFR,formatHours,icon,btn,b,wrapText,notify,authInfo,me}
 }
-function openRewind(uidParam,mode='month',shift=0){
+function drawRewindStage(){
+ const st=rewindState
+ const r=st.data
+ const slides=st.slides
+ if(!r||!slides.length)return
+ const idx=Math.max(0,Math.min(st.slide,slides.length-1))
+ st.slide=idx
+ const sl=slides[idx]
+ const ws=RevuuRewind.windowStatus(st.mode)
+ const livePill=ws.open?'<span class="rw-pill-live">Ouvert · J-'+ws.daysLeft+'</span>':(st.preview?'<span class="rw-pill-live">Aperçu</span>':'')
+ const progress='<div class="rw-progress">'+slides.map((_,i)=>'<button class="rw-prog-seg'+(i<idx?' done':i===idx?' now':'')+'" data-act="rewind-goto/'+i+'" title="Slide '+(i+1)+'"><i></i></button>').join('')+'</div>'
+ const topbar='<div class="rw-topbar"><div class="rw-top-meta"><span class="rewind-brand">revuu</span>'+livePill+'</div><div class="rw-mode-switch">'+
+  btn('rewind-switch/month','calendar','Mensuel',st.mode==='month'?'chip active':'chip')+
+  btn('rewind-switch/year','sparkles','Annuel',st.mode==='year'?'chip active':'chip')+
+ '</div>'+btn('rewind-close','x','','square rw-close','Fermer')+'</div>'
+ const nav=slides.length>1?'<div class="rw-nav">'+
+  (idx>0?btn('rewind-prev','arrow-left','Précédent','glass'):'<span></span>')+
+  '<span class="rw-nav-count">'+(idx+1)+' / '+slides.length+'</span>'+
+  (idx<slides.length-1?btn('rewind-next','arrow-right','Suivant','primary'):btn('rewind-replay','rotate-ccw','Rejouer','glass'))+
+ '</div>':''
+ main.innerHTML='<div class="rw-stage theme-'+sl.theme+'">'+progress+topbar+'<div class="rw-viewport">'+sl.html+'</div>'+nav+'</div>'
+ icons()
+ const vp=main.querySelector('.rw-viewport')
+ if(vp){
+  let sx=0
+  vp.addEventListener('touchstart',e=>{sx=e.touches[0].clientX},{passive:true})
+  vp.addEventListener('touchend',e=>{
+   const dx=e.changedTouches[0].clientX-sx
+   if(Math.abs(dx)>45){if(dx<0&&st.slide<slides.length-1){st.slide++;drawRewindStage()}else if(dx>0&&st.slide>0){st.slide--;drawRewindStage()}}
+  },{passive:true})
+ }
+}
+function renderRewindRoute(uidParam,mode='month',shift=0,forcePreview=false){
  const p=P(uidParam)||me
- const r=rewindStats(p,mode,shift)
- lastRewind=r
- const canNext=shift<0
- const locked=!p.plus
- const cardHtml=r.count?
-  '<div class="rewind-card'+(locked?' is-preview':'')+'">'+
-  '<div class="rewind-head"><span class="rewind-brand">revuu</span><span class="rewind-period">REWIND · '+esc(r.label.toUpperCase())+'</span></div>'+
-  '<div class="rewind-user"><b>'+esc(p.name)+'</b>'+(p.plus?'<span class="plus-tag">REVUU+</span>':'<span class="rewind-preview-pill">APERÇU</span>')+'</div>'+
-  '<div class="rewind-hero-num"><strong>'+numberFR(r.count)+'</strong><span>vidéo'+(r.count>1?'s':'')+' · '+formatHours(r.totalMins)+'</span></div>'+
-  '<div class="rewind-grid">'+
-  '<div class="rw-box"><label>Créateur #1</label><b>'+esc(r.topCreator?r.topCreator.name:'—')+'</b><span>'+(r.topCreator?r.topCreator.count+' vidéo'+(r.topCreator.count>1?'s':'')+' · '+formatHours(r.topCreator.mins):'')+'</span></div>'+
-  '<div class="rw-box"><label>Thème phare</label><b>'+esc(r.topTheme?themeLabel(r.topTheme.id):'Varié')+'</b><span>'+(r.topTheme?Math.round(r.topTheme.count*100/r.count)+'% de tes visionnages':'')+'</span></div>'+
-  '</div>'+
-  (r.favEntry?'<div class="rw-fav"><label>'+(r.favEntry.l.rating?'Coup de cœur · ★ '+r.favEntry.l.rating+'/5':'Vidéo marquante')+'</label><b>'+esc(r.favEntry.v.title)+'</b><span>'+esc(r.favEntry.v.channel)+'</span></div>':'')+
-  '<div class="rewind-foot"><span>'+numberFR(r.creatorsCount)+' créateur'+(r.creatorsCount>1?'s':'')+'</span><span>'+(r.avg?'★ '+r.avg.toFixed(1)+'/5 moyenne':'Pas encore noté')+'</span><span>'+r.reviewsCount+' critique'+(r.reviewsCount>1?'s':'')+'</span></div>'+
-  '</div>'
- :'<div class="rewind-card rewind-empty"><div class="rewind-head"><span class="rewind-brand">revuu</span><span class="rewind-period">REWIND · '+esc(r.label.toUpperCase())+'</span></div><p>Aucun visionnage enregistré sur cette période.</p>'+(p===me?btn('pick','plus','Journaliser une vidéo','primary'):'')+'</div>'
- modal('<h2>Rewind '+esc(p.name)+'</h2>'+
- '<div class="rewind-controls"><div class="line">'+
- chip('rewind/'+p.id+'/month/0','Mensuel',mode==='month')+
- chip('rewind/'+p.id+'/year/0','Annuel',mode==='year')+
- '</div><div class="line">'+
- btn('rewind/'+p.id+'/'+mode+'/'+(shift-1),'chevron-left','','square','Période précédente')+
- '<span class="rewind-label">'+esc(r.label)+'</span>'+
- (canNext?btn('rewind/'+p.id+'/'+mode+'/'+(shift+1),'chevron-right','','square','Période suivante'):'<span class="square disabled">'+icon('chevron-right')+'</span>')+
- '</div></div>'+
- cardHtml+
- '<div class="line wrap rewind-actions">'+
- (r.count?btn('rewind-png','download','Télécharger en image (PNG)','primary')+btn('rewind-copy','copy','Copier le résumé','glass'):'')+
- (p===me&&!me.plus?btn('toggleplus','crown','Activer Revuu+ (test local)','chip'):'')+
- '</div>')
+ if(!p||!p.id){go('home');return}
+ const m=mode==='year'?'year':'month'
+ const ws=RevuuRewind.windowStatus(m)
+ const canBypass=p.plus||!authInfo.cloud
+ const allowed=ws.open||(forcePreview&&canBypass)
+ rewindState={uid:p.id,mode:m,shift,slide:0,preview:!ws.open,data:null,slides:[]}
+ if(!allowed){
+  main.innerHTML=RevuuRewind.renderLockedHtml(p,ws,rewindHelpers())
+  icons()
+  return
+ }
+ const h=rewindHelpers()
+ const data=RevuuRewind.computeData(p,m,shift,h)
+ rewindState.data=data
+ rewindState.slides=RevuuRewind.buildSlides(data,h)
+ drawRewindStage()
 }
+addEventListener('keydown',e=>{
+ if(!document.body.classList.contains('rewind-mode'))return
+ if(e.key==='Escape')return act('rewind-close')
+ if(e.key==='ArrowRight'||e.key===' '){if(rewindState.slide<rewindState.slides.length-1){e.preventDefault();rewindState.slide++;drawRewindStage()}}
+ if(e.key==='ArrowLeft'){if(rewindState.slide>0){e.preventDefault();rewindState.slide--;drawRewindStage()}}
+})
 function wrapText(ctx,text,x,y,maxW,lineH,maxLines=2){
  const words=String(text||'').split(/\s+/),lines=[]
  let cur=''
@@ -344,56 +339,6 @@ function wrapText(ctx,text,x,y,maxW,lineH,maxLines=2){
   const out=i===maxLines-1&&lines.length>maxLines?ln.slice(0,-1)+'…':ln
   ctx.fillText(out,x,y+i*lineH)
  })
-}
-function downloadRewindPNG(r){
- if(!r||!r.count)return
- const W=1080,H=1350,cv=document.createElement('canvas')
- cv.width=W;cv.height=H
- const ctx=cv.getContext('2d')
- const bg=ctx.createLinearGradient(0,0,W,H)
- bg.addColorStop(0,'#171b26');bg.addColorStop(0.55,'#101116');bg.addColorStop(1,'#181e12')
- ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
- const glow=ctx.createRadialGradient(W*0.85,H*0.12,20,W*0.85,H*0.12,520)
- glow.addColorStop(0,'rgba(210,254,80,0.22)');glow.addColorStop(1,'rgba(210,254,80,0)')
- ctx.fillStyle=glow;ctx.fillRect(0,0,W,H)
- const glow2=ctx.createRadialGradient(W*0.15,H*0.88,20,W*0.15,H*0.88,480)
- glow2.addColorStop(0,'rgba(189,171,255,0.18)');glow2.addColorStop(1,'rgba(189,171,255,0)')
- ctx.fillStyle=glow2;ctx.fillRect(0,0,W,H)
- ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=3
- ctx.beginPath();ctx.roundRect(44,44,W-88,H-88,42);ctx.stroke()
- ctx.fillStyle='#d2fe50';ctx.font='800 54px Manrope,sans-serif';ctx.fillText('revuu',96,136)
- ctx.fillStyle='rgba(255,255,255,0.72)';ctx.font='700 26px Manrope,sans-serif';ctx.textAlign='right'
- ctx.fillText('REWIND · '+r.label.toUpperCase(),W-96,130)
- ctx.textAlign='left'
- ctx.fillStyle='#ffffff';ctx.font='800 44px Manrope,sans-serif';ctx.fillText(r.p.name,96,225)
- if(r.p.plus){
-  const nw=ctx.measureText(r.p.name).width
-  ctx.fillStyle='#d2fe50';ctx.beginPath();ctx.roundRect(96+nw+20,190,126,42,21);ctx.fill()
-  ctx.fillStyle='#101113';ctx.font='800 22px Manrope,sans-serif';ctx.fillText('REVUU+',96+nw+38,219)
- }
- ctx.fillStyle='#d2fe50';ctx.font='800 156px Manrope,sans-serif';ctx.fillText(numberFR(r.count),96,435)
- ctx.fillStyle='#d2d3dc';ctx.font='700 40px Manrope,sans-serif'
- ctx.fillText('vidéo'+(r.count>1?'s':'')+' · '+formatHours(r.totalMins)+' regardées',96,498)
- const box=(x,y,w,h,lbl,val,sub)=>{
-  ctx.fillStyle='rgba(255,255,255,0.06)';ctx.beginPath();ctx.roundRect(x,y,w,h,26);ctx.fill()
-  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.stroke()
-  ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif';ctx.fillText(lbl.toUpperCase(),x+32,y+54)
-  ctx.fillStyle='#ffffff';ctx.font='800 36px Manrope,sans-serif';wrapText(ctx,val,x+32,y+112,w-64,44,2)
-  if(sub){ctx.fillStyle='#d2fe50';ctx.font='700 26px Manrope,sans-serif';ctx.fillText(sub,x+32,y+h-34)}
- }
- box(96,568,428,250,'Créateur #1',r.topCreator?r.topCreator.name:'—',r.topCreator?r.topCreator.count+' vidéos · '+formatHours(r.topCreator.mins):'')
- box(556,568,428,250,'Thème phare',r.topTheme?themeLabel(r.topTheme.id):'Varié',r.topTheme?Math.round(r.topTheme.count*100/r.count)+'% des visionnages':'')
- if(r.favEntry){
-  box(96,852,888,245,r.favEntry.l.rating?'Coup de cœur · ★ '+r.favEntry.l.rating+'/5':'Vidéo marquante',r.favEntry.v.title,r.favEntry.v.channel)
- }
- ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.beginPath();ctx.moveTo(96,1158);ctx.lineTo(W-96,1158);ctx.stroke()
- ctx.fillStyle='#d2d3dc';ctx.font='700 28px Manrope,sans-serif'
- ctx.fillText(numberFR(r.creatorsCount)+' créateurs  ·  '+(r.avg?'★ '+r.avg.toFixed(1)+'/5 moyenne':'Sans note')+'  ·  '+r.reviewsCount+' critiques',96,1222)
- ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif';ctx.textAlign='right'
- ctx.fillText('revuu.fr',W-96,1222)
- const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-rewind-'+r.key+'.png'})
- a.click()
- notify('Image Rewind téléchargée !')
 }
 function loadImg(src){
  return new Promise(resolve=>{
@@ -540,7 +485,8 @@ function profile(p,tab=''){
   :tab==='stats'?statsView(p,logs,ratings)
   :tab?grid(from(p[tab]||[]))
   :favBlock
- return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ const rwBanner=own&&window.RevuuRewind?RevuuRewind.eventBanner(p,{icon,btn}):''
+ return '<section class="profile-page">'+rwBanner+'<div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
  '<div class="profile-kpis"><div><b>'+numberFR(p.seen.length)+'</b><span>Vues</span></div><div><b>'+numberFR(p.logs.length)+'</b><span>Journal</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(followers))+'</b><span>'+(avg?'Moyenne':'Abonné'+(followers>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
@@ -593,8 +539,14 @@ async function openSurprise(roll=true){
 }
 function render(){
  const request=++requestNumber
- let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
+ let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab,extra,extra2]=route.split('/')
  if(page==='channel')id=route.slice(8)
+ document.body.classList.toggle('rewind-mode',page==='rewind')
+ if(page==='rewind'&&window.RevuuRewind){
+  clearInterval(heroTimer)
+  renderRewindRoute(id,tab||'month',Number(extra||0),extra2==='preview')
+  return
+ }
  const notifs=myNotifications()
  const seenNotifs=Number(localStorage.getItem('revuu_notif_seen')||0)
  const hasUnread=!isGuest()&&notifs.length>seenNotifs
@@ -833,17 +785,31 @@ async function act(path){
   if(requireAuth())return
   me.plus=!me.plus
   await save()
-  if(dlg.open&&lastRewind)openRewind(lastRewind.p.id,lastRewind.mode,lastRewind.shift)
   return notify(me.plus?'Aperçu Revuu+ activé sur ton profil !':'Aperçu Revuu+ désactivé.')
  }
  if(op==='rewind'){
   const parts=path.split('/')
-  return openRewind(parts[1],parts[2]||'month',Number(parts[3]||0))
+  if(dlg.open)dlg.close()
+  return go('rewind/'+(parts[1]||me.id)+'/'+(parts[2]||'month')+'/'+(parts[3]||0)+(parts[4]?'/'+parts[4]:''))
  }
- if(op==='rewind-png')return downloadRewindPNG(lastRewind)
- if(op==='rewind-copy'&&lastRewind){
-  const r=lastRewind
-  const txt='Mon Rewind Revuu ('+r.label+') : '+r.count+' vidéo'+(r.count>1?'s':'')+' ('+formatHours(r.totalMins)+')'+(r.topCreator?' · Créateur #1 : '+r.topCreator.name:'')+(r.topTheme?' · Thème : '+themeLabel(r.topTheme.id):'')+(r.favEntry?' · Coup de cœur : « '+r.favEntry.v.title+' »':'')
+ if(op==='rewind-next'){if(rewindState.slide<rewindState.slides.length-1){rewindState.slide++;drawRewindStage()}return}
+ if(op==='rewind-prev'){if(rewindState.slide>0){rewindState.slide--;drawRewindStage()}return}
+ if(op==='rewind-goto'){rewindState.slide=Number(id||0);drawRewindStage();return}
+ if(op==='rewind-replay'){rewindState.slide=0;drawRewindStage();return}
+ if(op==='rewind-switch'){
+  const newMode=id==='year'?'year':'month'
+  return go('rewind/'+(rewindState.uid||me.id)+'/'+newMode+'/0'+(rewindState.preview?'/preview':''))
+ }
+ if(op==='rewind-preview'){
+  return go('rewind/'+(rewindState.uid||me.id)+'/'+(rewindState.mode||'month')+'/0/preview')
+ }
+ if(op==='rewind-close'){
+  return go('profile/'+(rewindState.uid||me.id))
+ }
+ if(op==='rewind-png')return window.RevuuRewind&&RevuuRewind.downloadPNG(rewindState.data,rewindHelpers())
+ if(op==='rewind-copy'&&rewindState.data){
+  const r=rewindState.data
+  const txt='Mon Rewind Revuu '+(r.isYear?'Annuel ':'')+'('+r.label+') : '+r.count+' vidéo'+(r.count>1?'s':'')+' ('+formatHours(r.totalMins)+') · Archétype : '+r.archetype.name+(r.topCreator?' · Créateur #1 : '+r.topCreator.name:'')+(r.topTheme?' · Thème : '+r.topTheme.label:'')+(r.favEntry?' · Coup de cœur : « '+r.favEntry.v.title+' »':'')
   await navigator.clipboard?.writeText(txt).catch(()=>{})
   return notify('Résumé Rewind copié !')
  }
