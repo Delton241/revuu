@@ -20,3 +20,5 @@ services:
         value: https://xeaiblfzioggtqadxhem.supabase.co
       - key: SUPABASE_PUBLISHABLE_KEY
         value: sb_publishable_-sQ3xi3ymIPeQtGfNTBizg_-E9U6Qg6
+      - key: GOOGLE_AUTH
+        value: "1"
