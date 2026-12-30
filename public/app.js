@@ -415,8 +415,8 @@ function renderRewindRoute(uidParam,mode='month',shift=0,forcePreview=false){
  if(!p||!p.id){go('home');return}
  const m=mode==='year'?'year':'month'
  const ws=RevuuRewind.windowStatus(m)
- const canBypass=p.plus||!authInfo.cloud
- const allowed=ws.open||(forcePreview&&canBypass)
+ const hasPlus=!authInfo.cloud||Boolean(p.plus)
+ const allowed=hasPlus&&(ws.open||(forcePreview&&!authInfo.cloud))
  rewindState={uid:p.id,mode:m,shift,slide:0,preview:!ws.open,data:null,slides:[]}
  if(!allowed){
   main.innerHTML=RevuuRewind.renderLockedHtml(p,ws,rewindHelpers())
@@ -954,7 +954,7 @@ async function act(path){
   const cta=authInfo.stripe
    ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):'<div class="plus-plans">'+btn('stripe-checkout/month','crown','1,99 € / mois','glass full')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary full'):'')+'</div>')
    :(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver Revuu+ (test)':'Tester Revuu+ (local)','primary full'):'')
-  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Bannière & couleur de profil</strong> : personnalise le fond et la teinte signature de ta page.</li><li><strong>Top 8 favoris</strong> : épingle jusqu’à 8 vidéos cultes (au lieu de 4).</li><li><strong>Rewind mensuel & annuel illimité</strong> : accède à tes récaps et archives toute l’année.</li><li><strong>Calendrier 365 jours & séries</strong> : ta heatmap d’activité façon GitHub + record de streak.</li><li><strong>Notes privées</strong> : garde tes timestamps et mémos privés sur chaque vidéo.</li><li><strong>Photo perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
+  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel exclusif</strong> : ton récap animé façon Spotify Wrapped (du 1er au 5 chaque mois et du 1er au 14 janvier), exportable en PNG.</li><li><strong>Bannière & couleur de profil</strong> : personnalise le fond et la teinte signature de ta page.</li><li><strong>Top 8 favoris</strong> : épingle jusqu’à 8 vidéos cultes (au lieu de 4).</li><li><strong>Calendrier 365 jours & séries</strong> : ta heatmap d’activité façon GitHub + record de streak.</li><li><strong>Notes privées</strong> : garde tes timestamps et mémos privés sur chaque vidéo.</li><li><strong>Photo perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
  }
  if(op==='export'){
   if(requireAuth())return

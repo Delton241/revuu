@@ -387,7 +387,28 @@ window.RevuuRewind=(function(){
  function renderLockedHtml(p,ws,h){
   const {esc,icon,btn,authInfo,me}=h
   const isYear=ws.mode==='year'
-  const canBypass=p.plus||!authInfo.cloud
+  const needsPlus=authInfo.cloud&&!p.plus
+  if(needsPlus){
+   const ctas=p===me&&authInfo.stripe
+    ?btn('stripe-checkout/month','crown','1,99 € / mois','glass')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary'):'')
+    :''
+   return '<div class="rw-stage theme-'+(isYear?'gold':'lime')+'">'+
+    '<div class="rw-topbar"><span class="rewind-brand">revuu</span><div class="rw-mode-switch">'+
+     btn('rewind-switch/month','calendar','Mensuel',!isYear?'chip active':'chip')+
+     btn('rewind-switch/year','sparkles','Annuel',isYear?'chip active':'chip')+
+    '</div>'+btn('rewind-close','x','','square rw-close','Fermer')+'</div>'+
+    '<div class="rw-locked-wrap">'+
+     '<div class="rw-lock-icon">'+icon('crown')+'</div>'+
+     '<span class="rw-kicker">EXCLUSIF REVUU+ · '+(isYear?'REWIND ANNUEL':'REWIND MENSUEL')+'</span>'+
+     '<h1 class="rw-big">Débloque ton Rewind '+(isYear?'Annuel':'Mensuel')+'</h1>'+
+     '<p class="rw-punch">Tes stats animées, ton classement de créateurs, tes habitudes de format, ton archétype YouTube et ta carte collector PNG sont réservés aux membres <b>Revuu+</b>.</p>'+
+     '<div class="line wrap" style="justify-content:center;margin-top:24px">'+
+      ctas+
+      btn('rewind-close','arrow-left','Retour au profil','chip')+
+     '</div>'+
+    '</div></div>'
+  }
+  const canPreview=!authInfo.cloud
   return '<div class="rw-stage theme-'+(isYear?'gold':'violet')+'">'+
    '<div class="rw-topbar"><span class="rewind-brand">revuu</span><div class="rw-mode-switch">'+
     btn('rewind-switch/month','calendar','Mensuel',!isYear?'chip active':'chip')+
@@ -400,7 +421,7 @@ window.RevuuRewind=(function(){
     '<div class="rw-countdown"><strong>J-'+ws.daysUntil+'</strong><span>avant l’ouverture</span></div>'+
     '<p class="rw-punch">'+esc(ws.windowRule)+'. En attendant, continue de journaliser tes vidéos pour un Rewind encore plus complet !</p>'+
     '<div class="line wrap" style="justify-content:center;margin-top:20px">'+
-     (canBypass?btn('rewind-preview','play',p.plus?'Ouvrir quand même (Revuu+)':'Aperçu test (local)','primary'):(authInfo.stripe&&p===me?btn('stripe-checkout','crown','Débloquer toute l’année · Revuu+ (1,99 €/mois)','primary'):''))+
+     (canPreview?btn('rewind-preview','play','Aperçu test (local)','primary'):'')+
      btn('rewind-close','arrow-left','Retour au profil','glass')+
     '</div>'+
    '</div></div>'
