@@ -729,13 +729,24 @@ footer{border-top-color:#bdabff22}
 
 /* Mobile Floating Pill Bottom Bar & Compact Hero Switcher */
 @media(max-width:850px){
- .logo{font-size:23px;white-space:nowrap;flex:none;margin-right:4px}
- header .chip{white-space:nowrap;padding:0 10px;height:36px;font-size:12px}
- .hero{border-radius:22px;padding-bottom:26px}
- .slider{bottom:12px;left:18px;right:auto}
- .dot{width:8px;height:8px;border-radius:8px;border:0;background:#ffffff66}
+ .bar{gap:7px}
+ .logo{font-size:22px;white-space:nowrap;flex:none;margin-right:2px}
+ #search{min-width:84px;padding:0 10px;height:36px}
+ header .chip{white-space:nowrap;padding:0 9px;height:36px;font-size:12px;gap:5px}
+ header .chip svg{width:14px;height:14px}
+ header .square.notif-btn{width:36px;height:36px}
+ header .avatar{width:36px;height:36px}
+ .hero{height:380px;border-radius:22px;padding:0}
+ .hero>img{width:100%;height:70%;object-fit:cover;object-position:center;mask-image:linear-gradient(180deg,#000 52%,transparent 100%);-webkit-mask-image:linear-gradient(180deg,#000 52%,transparent 100%)}
+ .hero:after{background:linear-gradient(0deg,#181235 28%,#181235cc 54%,transparent 86%)}
+ .hero .copy{top:auto;bottom:38px;left:18px;right:18px;width:auto;transform:none}
+ .hero h1{font-size:26px;margin:10px 0 6px}
+ .slider{bottom:14px;left:18px;right:auto;gap:6px}
+ .dot{width:8px;height:8px;border-radius:8px;border:0;background:#ffffff55}
  .dot img{display:none}
  .dot.current{width:26px;height:8px;background:var(--accent);box-shadow:0 0 12px #d2fe5088}
+ .pop-sec .row{gap:10px;margin-bottom:14px;align-items:center}
+ .pop-sec .row .line{margin:0;width:100%;justify-content:space-between}
  .sec-ico,.showcase h2 svg{width:30px;height:30px;padding:6px;border-radius:10px}
  #mnav{
   left:12px;right:12px;bottom:10px;
@@ -743,6 +754,8 @@ footer{border-top-color:#bdabff22}
   border:1.5px solid #bdabff38;
   background:#191338eb;
   box-shadow:0 12px 34px #060314aa;
-  padding-bottom:env(safe-area-inset-bottom);
+  padding:0 8px env(safe-area-inset-bottom);
  }
+ #mnav .selected:after{top:auto;bottom:6px;height:3px;width:18px;left:50%;transform:translateX(-50%);border-radius:4px}
+ #mnav button{padding-bottom:4px}
 }
