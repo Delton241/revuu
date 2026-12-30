@@ -284,6 +284,7 @@ app.post('/api/report',async(req,res)=>{
  res.json({ok:true})
 })
 const featuredIds=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4','CnMLdZ_ql0U','vc0Zh1ksKc0','BwDhv2C8vH4','ioqIa5sTcUg','UgptF8QkDPs','8c_wsHwZeyw','AxpyNjD31qI','tqlO9KrD8vc','C6x8hMTs2g8']
+let cachedThemes=null,cachedThemesAt=0
 app.get('/api/state',async(req,res)=>{
  const people=CLOUD?await cloudPeople():rows('profiles')
  if(CLOUD&&req.sb&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
@@ -293,7 +294,8 @@ app.get('/api/state',async(req,res)=>{
  }
  const videos=[...ids].map(library.find).filter(Boolean)
  const discovery=spotlight.selection(library.sample)
- const themes=channelsMeta.summary(library.indexedChannels())
+ if(!cachedThemes||Date.now()-cachedThemesAt>300000){cachedThemes=channelsMeta.summary(library.indexedChannels());cachedThemesAt=Date.now()}
+ const themes=cachedThemes
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
  res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
 })

@@ -22,10 +22,12 @@ function mix(id,seed){
  for(const c of id)h=Math.imul(h^c.charCodeAt(0),16777619)
  return h>>>0
 }
+let cachedDay=-1,cachedSel=null
 function selection(sample){
+ const day=Math.floor(Date.now()/86400000)
+ if(cachedSel&&cachedDay===day)return cachedSel
  const pools={rising:[],talent:[],established:[]}
  for(const [id,[count,,name]] of Object.entries(load()))if(independent.has(id)&&category(count))pools[category(count)].push([id,name])
- const day=Math.floor(Date.now()/86400000)
  const result={}
  for(const [key,pool] of Object.entries(pools)){
   const videos=[]
@@ -37,6 +39,7 @@ function selection(sample){
   }
   result[key]=videos
  }
+ cachedDay=day;cachedSel=result
  return result
 }
 module.exports={load,selection,decorate}

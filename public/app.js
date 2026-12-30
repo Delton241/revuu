@@ -813,12 +813,12 @@ function bindQuickSearch(){
   const cur=++qsSeq
   qsTimer=setTimeout(async()=>{
    try{
-    const d=await (await fetch('/api/search?'+new URLSearchParams({q:val,page:0}))).json()
+    const d=await (await fetch('/api/search?'+new URLSearchParams({q:val,quick:1}))).json()
     if(cur!==qsSeq)return
     d.results.forEach(addIndex)
     const users=people.filter(p=>norm(p.name).includes(norm(val))).slice(0,2)
-    const chans=d.channels.filter(c=>norm(c).includes(norm(val))).slice(0,3)
-    const vs=d.results.slice(0,5)
+    const chans=(d.channels||[]).slice(0,3)
+    const vs=(d.results||[]).slice(0,5)
     if(!users.length&&!chans.length&&!vs.length){
      box.innerHTML='<p class="qs-empty">Aucun résultat pour « '+esc(val)+' »</p>'
     }else{
@@ -826,7 +826,7 @@ function bindQuickSearch(){
       (users.length?'<div class="qs-group"><label>Membres</label>'+users.map(p=>b('profile/'+p.id,avatarContent(p)+'<span>'+esc(p.name)+'</span>','qs-item qs-user')).join('')+'</div>':'')+
       (chans.length?'<div class="qs-group"><label>Chaînes</label>'+chans.map(c=>b('channel/'+c,icon('tv')+'<span>'+esc(c)+'</span>','qs-item')).join('')+'</div>':'')+
       (vs.length?'<div class="qs-group"><label>Vidéos</label>'+vs.map(v=>b('video/'+v.id,img(v)+'<div><b>'+esc(v.title)+'</b><small>'+esc(v.channel)+(v.dur?' · '+esc(v.dur):'')+'</small></div>','qs-item qs-vid')).join('')+'</div>':'')+
-      b('qs-all/'+val,'Voir les '+d.total.toLocaleString('fr-FR')+' résultats →','qs-more')
+      b('qs-all/'+val,'Voir tous les résultats pour « '+esc(val)+' » →','qs-more')
     }
     box.classList.add('open');icons()
    }catch{}

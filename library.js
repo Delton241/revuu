@@ -6,7 +6,7 @@ const cols='id,title,channel,channelId,dur'
 const lookup=lib.prepare('SELECT '+cols+' FROM library WHERE id=?')
 const find=id=>lookup.get(id)
 const clean=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'')
-let cached,cachedIds,version=-1
+let cached,cachedIds,themeCache=new Map(),version=-1
 const dataVersion=lib.prepare('pragma data_version')
 function indexedChannels(){
  const current=dataVersion.get().data_version
@@ -14,7 +14,22 @@ function indexedChannels(){
  cachedIds=new Set(lib.prepare('SELECT DISTINCT channelId FROM library').all().map(r=>r.channelId))
  return cachedIds
 }
-function search({q,channel,filter,theme,page,sort},me,users){
+function quickSearch(q){
+ const term=clean(q).slice(0,80)
+ if(term.length<2)return {channels:[],results:[]}
+ const current=dataVersion.get().data_version
+ if(!cached||version!==current){
+  cached=lib.prepare('SELECT channel,count(*) n FROM library GROUP BY channel').all()
+  themeCache.clear();version=current
+ }
+ const channels=cached.map(x=>x.channel).filter(c=>clean(c).includes(term)).slice(0,4)
+ const results=term.length>=3
+  ?lib.prepare('SELECT '+cols+' FROM library WHERE rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ? LIMIT 80) ORDER BY position, rowid LIMIT 6').all('"'+term+'"')
+  :(channels.length?lib.prepare('SELECT '+cols+' FROM library WHERE channel=? ORDER BY position LIMIT 5').all(channels[0]):[])
+ return {channels,results}
+}
+function search({q,channel,filter,theme,page,sort,quick},me,users){
+ if(quick)return quickSearch(q)
  const term=clean(q).slice(0,200), conditions=[], params=[]
  const add=(sql,arg)=>{conditions.push(sql);if(arg!==undefined)params.push(arg)}
  if(channel)add('channel=?',String(channel))
@@ -43,12 +58,20 @@ function search({q,channel,filter,theme,page,sort},me,users){
  if(filter==='long')add('seconds>=3600')
  const where=conditions.length?' WHERE '+conditions.join(' AND '):''
  const current=dataVersion.get().data_version
- const counts=!where&&version===current?cached:lib.prepare('SELECT channel,count(*) n FROM library'+where+' GROUP BY channel').all(...params)
- if(!where){cached=counts;version=current}
+ if(version!==current){cached=null;themeCache.clear();version=current}
+ const cacheKey=!q&&!channel&&!filter?(theme||'__all__'):''
+ let counts
+ if(cacheKey==='__all__'&&cached)counts=cached
+ else if(cacheKey&&themeCache.has(cacheKey))counts=themeCache.get(cacheKey)
+ else{
+  counts=lib.prepare('SELECT channel,count(*) n FROM library'+where+' GROUP BY channel').all(...params)
+  if(cacheKey==='__all__')cached=counts
+  else if(cacheKey)themeCache.set(cacheKey,counts)
+ }
  const channels=[...new Set(counts.map(x=>x.channel))].sort((a,b)=>a.localeCompare(b,'fr'))
  const total=counts.reduce((s,x)=>s+x.n,0)
  const start=Math.max(0,parseInt(page)||0)*24
- const order=channel?(sort==='old'?'position DESC, rowid':'position, rowid'):'CASE WHEN position<0 THEN position+1000 ELSE position END, rowid'
+ const order=channel?(sort==='old'?'position DESC, rowid':'position, rowid'):'position, rowid'
  const sql='SELECT '+cols+' FROM library'+where+' ORDER BY '+order
  let results
  if(filter==='top')results=lib.prepare(sql).all(...params).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(start,start+24)
