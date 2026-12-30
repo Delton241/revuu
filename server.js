@@ -274,10 +274,11 @@ app.post('/api/report',async(req,res)=>{
  db.prepare('INSERT INTO reports(reporter,target_type,target_key,reason,created) VALUES(?,?,?,?,?)').run(req.user.id,targetType,targetKey,reason,Date.now())
  res.json({ok:true})
 })
+const featuredIds=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4','CnMLdZ_ql0U','vc0Zh1ksKc0','BwDhv2C8vH4','ioqIa5sTcUg','UgptF8QkDPs','8c_wsHwZeyw','AxpyNjD31qI','tqlO9KrD8vc','C6x8hMTs2g8']
 app.get('/api/state',async(req,res)=>{
  const people=CLOUD?await cloudPeople():rows('profiles')
  if(CLOUD&&req.sb&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
- const ids=new Set(catalog.slice(0,120).map(v=>v.id))
+ const ids=new Set([...featuredIds,...catalog.slice(0,120).map(v=>v.id)])
  for(const p of people){
   for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)])ids.add(id)
  }

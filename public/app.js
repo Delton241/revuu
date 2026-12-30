@@ -72,9 +72,11 @@ function themeStrip(){
 }
 function home(){
  const ranking=monthly(people,V)
- let v=V(features[hero])
+ const heroList=features.map(V).filter(Boolean)
+ const activeHero=heroList.length?heroList:vids.slice(0,4)
+ let v=activeHero[hero%activeHero.length]
  const onboard=!isGuest()&&me.seen.length<5?'<div class="onboard-bar"><div><b>Qu’as-tu pensé de ces vidéos ?</b><span>Note quelques vidéos cultes en 1 clic pour lancer ton profil et tes stats.</span></div>'+btn('quickrate','zap','Notation rapide','primary')+'</div>':(isGuest()?'<div class="onboard-bar"><div><b>Rejoins la bêta Revuu</b><span>Crée un compte gratuit pour noter tes vidéos, tenir ton journal et générer ton Rewind.</span></div>'+btn('auth/signup','user-plus','Créer un compte','primary')+'</div>':'')
- return '<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+features.map((_,i)=>b('slide/'+i,'',hero===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'+
+ return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
  onboard+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
  themeStrip()+
