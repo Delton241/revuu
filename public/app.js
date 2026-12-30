@@ -607,8 +607,9 @@ function profile(p,tab=''){
  const pStyle=p.accent?' style="--p-accent:'+esc(p.accent)+'"':''
  const pBanner=p.banner?'<div class="profile-banner-bg"><img src="https://i.ytimg.com/vi/'+esc(p.banner)+'/hqdefault.jpg" alt=""></div>':''
  const socialRow='<div class="profile-social-row">'+b('profile/'+p.id+'/followers','<b>'+numberFR(followers)+'</b> abonné'+(followers>1?'s':''),'p-soc-link')+'<span>·</span>'+b('profile/'+p.id+'/follow','<b>'+numberFR(followingUsers.length)+'</b> abonnement'+(followingUsers.length>1?'s':''),'p-soc-link')+'</div>'
+ const uniqueCreators=new Set(allIds.map(V).filter(Boolean).map(v=>v.channel)).size
  return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
- '<div class="profile-kpis"><div><b>'+numberFR(p.seen.length)+'</b><span>Vues</span></div><div><b>'+numberFR(p.logs.length)+'</b><span>Journal</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(followers))+'</b><span>'+(avg?'Moyenne':'Abonné'+(followers>1?'s':''))+'</span></div></div></div>'+
+ '<div class="profile-kpis"><div><b>'+numberFR(allIds.length)+'</b><span>Vues</span></div><div><b>'+numberFR(uniqueCreators)+'</b><span>Créateurs</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(p.lists.length))+'</b><span>'+(avg?'Moyenne':'Liste'+(p.lists.length>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
 }
@@ -887,7 +888,19 @@ async function act(path){
   }
   return modal(pages[id]||pages.mentions)
  }
- if(op==='report'){if(requireAuth('Connecte-toi pour signaler un contenu.'))return;return form('report','Signaler un contenu','<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'"><textarea name="reason" required maxlength="500" placeholder="Pourquoi signales-tu ce contenu ? (spam, insultes, spoiler non masqué…)"></textarea>','Envoyer le signalement')}
+ if(op==='report'){
+  if(requireAuth('Connecte-toi pour signaler un contenu.'))return
+  const isProf=id==='profile'
+  const motifs=isProf
+   ?['Photo de profil choquante ou inappropriée','Pseudo ou bio offensante / haineuse','Harcèlement ou intimidation','Usurpation d’identité','Spam ou faux compte']
+   :['Message insultant, haineux ou harcèlement','Spoiler non masqué','Spam ou publicité','Contenu choquant ou hors-sujet','Fausse information ou usurpation']
+  return form('report',isProf?'Signaler ce profil':'Signaler ce contenu',
+   '<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'">'+
+   '<p style="margin:0 0 12px">Sélectionne un ou plusieurs motifs :</p>'+
+   '<div class="report-list">'+motifs.map(m=>'<label class="report-opt"><input type="checkbox" name="motifs" value="'+esc(m)+'"><span>'+esc(m)+'</span></label>').join('')+'</div>'+
+   '<input name="details" maxlength="240" placeholder="Précision (facultatif)">',
+   'Envoyer le signalement')
+ }
  if(op==='quickrate'){if(requireAuth('Connecte-toi pour utiliser la notation rapide.'))return;return openQuickRate(true)}
  if(op==='qrate'){if(requireAuth())return;return handleQuickRate(id,key)}
  if(op==='logout'){
@@ -1120,7 +1133,11 @@ async function submit(f){
   return notify('Si un compte existe, un email de réinitialisation a été envoyé.')
  }
  if(f.id==='report'){
-  await post('report',{type:d.type,key:d.key,reason:d.reason})
+  const checked=[...f.querySelectorAll('input[name="motifs"]:checked')].map(el=>el.value)
+  const extra=(d.details||'').trim()
+  if(!checked.length&&!extra)return notify('Coche au moins un motif.')
+  const reason=[...checked,...(extra?['Précision : '+extra]:[])].join(' · ').slice(0,500)
+  await post('report',{type:d.type,key:d.key,reason})
   dlg.close()
   return notify('Signalement transmis à la modération. Merci !')
  }

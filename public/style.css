@@ -840,6 +840,11 @@ footer{border-top:1px solid #1e1e23;padding-top:24px}
 .priv-note-box label svg{width:13px;height:13px;color:var(--accent)}
 .priv-note-box textarea{min-height:68px;margin:0;padding:10px 12px;font-size:13px;background:#101013;border:1px solid var(--border);border-radius:8px}
 .plus-plans{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.report-list{display:flex;flex-direction:column;gap:8px;margin:0 0 12px}
+.report-opt{display:flex;align-items:center;gap:10px;padding:11px 13px;border-radius:8px;background:#1a1a1f;border:1px solid var(--border);cursor:pointer;font-size:13.5px;color:#e8e8ec;transition:border-color .15s ease,background .15s ease}
+.report-opt:hover{border-color:var(--border-strong);background:#202026}
+.report-opt:has(input:checked){border-color:#ff6b6b;background:#2a181a;color:#fff}
+.report-opt input{accent-color:#ff6b6b;width:16px;height:16px;flex:none;margin:0}
 @media(max-width:600px){.plus-plans{grid-template-columns:1fr}.banner-picks{grid-template-columns:repeat(3,minmax(0,1fr))}}
 
 /* Mobile propre et sobre (barre native collée en bas, zéro gadget flottant) */
