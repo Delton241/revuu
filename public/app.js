@@ -228,12 +228,53 @@ async function explore(c,request){
  }
  icons()
 }
+function countThread(parentKey,allC){
+ const kids=allC.filter(c=>c.id===parentKey)
+ return kids.reduce((s,c)=>s+1+countThread(c.key,allC),0)
+}
+function renderThread(parentKey,allC,depth=0){
+ const kids=allC.filter(c=>c.id===parentKey).reverse()
+ if(!kids.length)return ''
+ return '<div class="thread-list'+(depth?' is-nested':'')+(depth>=4?' max-depth':'')+'">'+kids.map(c=>{
+  const hearts=people.filter(p=>p.hearts.includes(c.key)).length
+  const children=renderThread(c.key,allC,depth+1)
+  return '<div class="thread-item">'+
+   '<div class="thread-head">'+b('profile/'+c.user.id,'<div class="avatar sm">'+avatarContent(c.user)+'</div><b>'+esc(c.user.name)+'</b>'+plusTag(c.user),'thread-author')+(c.time?'<span class="thread-time">'+new Date(c.time).toLocaleDateString('fr-FR',{day:'numeric',month:'short'})+'</span>':'')+'</div>'+
+   '<div class="thread-body"><p>'+esc(c.value)+'</p>'+
+   '<div class="thread-acts">'+
+    btn('heart/'+c.key,'heart',hearts?String(hearts):'',me.hearts.includes(c.key)?'lime':'','J’aime')+
+    btn('reply/'+c.key,'corner-down-right','Répondre','','Répondre à ce commentaire')+
+    (c.user===me?btn('remove/comments/'+c.key,'trash-2','','','Supprimer'):btn('report/comment/'+c.key,'flag','','report-btn','Signaler'))+
+   '</div>'+children+'</div></div>'
+ }).join('')+'</div>'
+}
 function social(x){
- let comments=flat('comments').filter(c=>c.id===x.key).reverse()
- return '<div class="line">'+btn('heart/'+x.key,'heart',people.filter(p=>p.hearts.includes(x.key)).length+'',me.hearts.includes(x.key)?'lime':'','J’aime')+btn('reply/'+x.key,'message-circle',comments.length+'','', 'Commenter')+(x.user!==me?btn('report/review/'+x.key,'flag','','report-btn','Signaler'):'')+'</div>'+comments.map(c=>'<p>'+person(c.user)+' '+esc(c.value)+(c.user===me?btn('remove/comments/'+c.key,'x','','','Supprimer'):btn('report/comment/'+c.key,'flag','','report-btn','Signaler'))+'</p>').join('')
+ const allC=flat('comments')
+ const totalReplies=countThread(x.key,allC)
+ const hearts=people.filter(p=>p.hearts.includes(x.key)).length
+ return '<div class="rev-actions">'+
+  btn('heart/'+x.key,'heart',String(hearts),me.hearts.includes(x.key)?'lime':'','J’aime')+
+  btn('reply/'+x.key,'message-circle',totalReplies?totalReplies+' réponse'+(totalReplies>1?'s':''):'Répondre','','Répondre')+
+  (x.rating||x.value?btn('share-review/'+x.key,'image','','','Partager en image'):'')+
+  (x.user===me&&x.id?btn('log/'+x.id+'/'+x.key,'pencil','','','Modifier')+btn('remove/logs/'+x.key,'trash-2','','','Supprimer'):'')+
+  (x.user!==me?btn('report/review/'+x.key,'flag','','report-btn','Signaler'):'')+
+ '</div>'+renderThread(x.key,allC,0)
 }
 function reviews(a){
- return a.length?a.map(l=>'<div class="review"><div class="line wrap">'+person(l.user)+'<span>'+esc(l.date)+'</span>'+(l.rating?'<strong>★ '+l.rating+'/5</strong>':'')+(l.rating||l.value?btn('share-review/'+l.key,'image','','','Partager en image'):'')+(l.user===me?btn('log/'+l.id+'/'+l.key,'pencil','','','Modifier')+btn('remove/logs/'+l.key,'trash-2','','','Supprimer'):'')+'</div>'+b('video/'+l.id,esc(V(l.id)?.title),'name')+(l.spoiler?'<details><summary>Afficher le spoiler</summary>':'')+'<p>'+esc(l.value)+'</p>'+(l.spoiler?'</details>':'')+'<span>'+esc(l.tags)+'</span>'+social(l)+'</div>').join(''):empty('Aucune entrée pour le moment.')
+ return a.length?a.map(l=>{
+  const v=V(l.id)
+  const thumbHtml=v?b('video/'+v.id,'<img src="https://i.ytimg.com/vi/'+esc(v.id)+'/mqdefault.jpg" alt="" loading="lazy">'+(v.dur?'<small>'+esc(v.dur)+'</small>':''),'rev-thumb'):''
+  const tagHtml=l.tags?'<div class="rev-tags">'+l.tags.split(',').map(t=>t.trim()).filter(Boolean).map(t=>'<span>#'+esc(t)+'</span>').join('')+'</div>':''
+  const bodyHtml=l.value?(l.spoiler?'<details class="rev-spoiler"><summary>Afficher le spoiler</summary><p class="rev-text">'+esc(l.value)+'</p></details>':'<p class="rev-text">'+esc(l.value)+'</p>'):''
+  return '<div class="review rev-card">'+
+   '<div class="rev-main">'+thumbHtml+'<div class="rev-content">'+
+    '<div class="rev-head">'+person(l.user)+(l.rating?'<strong class="rev-rate">★ '+l.rating+'/5</strong>':'')+'<span class="rev-date">'+esc(l.date)+'</span></div>'+
+    (v?'<div class="rev-vid">'+b('video/'+v.id,esc(v.title),'name')+channel(v)+'</div>':'')+
+    bodyHtml+tagHtml+
+   '</div></div>'+
+   social(l)+
+  '</div>'
+ }).join(''):empty('Aucune entrée pour le moment.')
 }
 function lists(a){
  return a.length?a.map(l=>'<div class="review">'+person(l.user)+b('list/'+l.key,esc(l.value)+' · '+l.ids.length,'name')+grid(from(l.ids.slice(0,5)))+'</div>').join(''):empty('Aucune liste pour le moment.')
