@@ -58,17 +58,20 @@ def main():
 
     vdb = sqlite3.connect(args.db, timeout=30)
     rdb = sqlite3.connect('file:revuu.db?mode=ro', uri=True) if Path('revuu.db').exists() else None
+    is_norm = bool(vdb.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='channels'").fetchone())
+    has_term = (not is_norm) and bool(vdb.execute("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").fetchone())
 
     targets = []
     if args.channel:
-        for cid in args.channel:
-            row = vdb.execute('SELECT channelId, channel FROM library WHERE channelId=? LIMIT 1', (cid,)).fetchone()
-            targets.append(row or (cid, cid))
+        for chid in args.channel:
+            row = vdb.execute('SELECT channelId, name FROM channels WHERE channelId=? LIMIT 1', (chid,)).fetchone() if is_norm else vdb.execute('SELECT channelId, channel FROM library WHERE channelId=? LIMIT 1', (chid,)).fetchone()
+            targets.append(row or (chid, chid))
     else:
-        targets = followed_channels(vdb, rdb) if rdb else []
+        targets = []
+        if not is_norm and rdb:
+            targets = followed_channels(vdb, rdb)
         if not targets:
-            # Fallback : 10 chaînes récentes du catalogue si aucun abonnement local
-            targets = vdb.execute('SELECT channelId, channel FROM library GROUP BY channelId LIMIT 10').fetchall()
+            targets = vdb.execute('SELECT channelId, name FROM channels LIMIT 120').fetchall() if is_norm else vdb.execute('SELECT channelId, channel FROM library GROUP BY channelId LIMIT 10').fetchall()
 
     if args.limit > 0:
         targets = targets[:args.limit]
@@ -78,30 +81,37 @@ def main():
         return
 
     name_by_cid = {cid: name for cid, name in targets}
+    cid_int_by_chid = dict(vdb.execute('SELECT channelId, cid FROM channels').fetchall()) if is_norm else {}
     added = 0
     errors = 0
 
-    has_term = bool(vdb.execute("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").fetchone())
     with cf.ThreadPoolExecutor(6) as pool:
-        for cid, entries, err in pool.map(fetch_feed, [c for c, _ in targets]):
+        for chid, entries, err in pool.map(fetch_feed, [c for c, _ in targets]):
             if err:
                 errors += 1
                 continue
-            cname = name_by_cid[cid]
+            cname = name_by_cid[chid]
             new_rows = []
             for idx, (vid, title) in enumerate(entries):
                 if vdb.execute('SELECT 1 FROM library WHERE id=?', (vid,)).fetchone():
                     continue
-                pos = 0
-                if has_term:
-                    new_rows.append((vid, title, cname, cid, '', 0, norm_term(cname, title), pos))
+                if is_norm:
+                    cid_int = cid_int_by_chid.get(chid)
+                    if cid_int is not None:
+                        new_rows.append((vid, title, cid_int, 0, 0))
+                elif has_term:
+                    new_rows.append((vid, title, cname, chid, '', 0, norm_term(cname, title), 0))
                 else:
-                    new_rows.append((vid, title, cname, cid, '', 0, pos))
+                    new_rows.append((vid, title, cname, chid, '', 0, 0))
             if new_rows:
                 with vdb:
-                    q = 'INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?,?)' if has_term else 'INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?)'
-                    vdb.executemany(q, new_rows)
-                    if not has_term:
+                    if is_norm:
+                        vdb.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?)', new_rows)
+                        vdb.execute("INSERT INTO lookup(lookup) VALUES('rebuild')")
+                    elif has_term:
+                        vdb.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?,?)', new_rows)
+                    else:
+                        vdb.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?)', new_rows)
                         vdb.execute("INSERT INTO lookup(lookup) VALUES('rebuild')")
                 added += len(new_rows)
 

@@ -2,18 +2,53 @@ const lib=new(require('node:sqlite').DatabaseSync)(process.env.VIDEOS_DB||'video
 const channelsMeta=require('./channels')
 const spotlight=require('./spotlight')
 const {category}=require('./public/ranking')
-const cols='id,title,channel,channelId,dur'
-const lookup=lib.prepare('SELECT '+cols+' FROM library WHERE id=?')
-const find=id=>lookup.get(id)
+
+const isNorm=Boolean(lib.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='channels'").get())
+const hasTerm=!isNorm&&Boolean(lib.prepare("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").get())
 const clean=s=>String(s||'').normalize('NFKD').toLowerCase().replace(/[^a-z0-9]/g,'')
 const ftsWords=s=>(String(s||'').normalize('NFKD').replace(/[\u0300-\u036f]/g,'').toLowerCase().match(/[a-z0-9]+/g)||[]).slice(0,12)
-const hasTerm=lib.prepare("SELECT 1 FROM pragma_table_info('library') WHERE name='term'").get()
+function fmtDur(sec){
+ sec=Number(sec)||0
+ if(sec<=0)return ''
+ const h=Math.floor(sec/3600),m=Math.floor((sec%3600)/60),s=sec%60
+ return h?h+':'+String(m).padStart(2,'0')+':'+String(s).padStart(2,'0'):m+':'+String(s).padStart(2,'0')
+}
+
+let chanByCid=new Map(),cidByName=new Map(),cidByChannelId=new Map(),chanList=[]
+function loadChans(){
+ if(!isNorm)return
+ chanByCid=new Map();cidByName=new Map();cidByChannelId=new Map();chanList=[]
+ for(const r of lib.prepare('SELECT cid,channelId,name FROM channels').all()){
+  const entry={cid:r.cid,channelId:r.channelId,name:r.name,clean:clean(r.name)}
+  chanByCid.set(r.cid,entry)
+  cidByName.set(r.name,r.cid)
+  cidByChannelId.set(r.channelId,r.cid)
+  chanList.push(entry)
+ }
+}
+loadChans()
+
+function hydrate(r){
+ if(!r)return undefined
+ if(!isNorm)return r
+ const ch=chanByCid.get(r.cid)||{name:'',channelId:''}
+ return {id:r.id,title:r.title,channel:ch.name,channelId:ch.channelId,dur:fmtDur(r.seconds)}
+}
+
+const cols=isNorm?'id,title,cid,seconds':'id,title,channel,channelId,dur'
+const lookup=lib.prepare('SELECT '+cols+' FROM library WHERE id=?')
+const find=id=>hydrate(lookup.get(id))
+
 let cached,cachedIds,themeCache=new Map(),version=-1
 const dataVersion=lib.prepare('pragma data_version')
-function indexedChannels(){
+function checkVersion(){
  const current=dataVersion.get().data_version
- if(cachedIds&&version===current)return cachedIds
- cachedIds=new Set(lib.prepare('SELECT DISTINCT channelId FROM library').all().map(r=>r.channelId))
+ if(version!==current){cached=null;cachedIds=null;themeCache.clear();loadChans();version=current}
+}
+function indexedChannels(){
+ checkVersion()
+ if(cachedIds)return cachedIds
+ cachedIds=isNorm?new Set(chanList.map(c=>c.channelId)):new Set(lib.prepare('SELECT DISTINCT channelId FROM library').all().map(r=>r.channelId))
  return cachedIds
 }
 function matchQuery(q){
@@ -27,32 +62,68 @@ function matchQuery(q){
 function quickSearch(q){
  const term=clean(q).slice(0,80)
  if(term.length<2)return {channels:[],results:[]}
- const current=dataVersion.get().data_version
- if(!cached||version!==current){
-  cached=lib.prepare('SELECT channel,count(*) n FROM library GROUP BY channel').all()
-  themeCache.clear();version=current
+ checkVersion()
+ let channels,matchedCids=[]
+ if(isNorm){
+  const m=chanList.filter(c=>c.clean.includes(term))
+  channels=m.slice(0,4).map(c=>c.name)
+  matchedCids=m.slice(0,6).map(c=>c.cid)
+ }else{
+  if(!cached)cached=lib.prepare('SELECT channel,count(*) n FROM library GROUP BY channel').all()
+  channels=cached.map(x=>x.channel).filter(c=>clean(c).includes(term)).slice(0,4)
  }
- const channels=cached.map(x=>x.channel).filter(c=>clean(c).includes(term)).slice(0,4)
  const mq=matchQuery(q)
- const results=mq
-  ?lib.prepare('SELECT '+cols+' FROM library WHERE rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ? LIMIT 80) ORDER BY position, rowid LIMIT 6').all(mq)
-  :(channels.length?lib.prepare('SELECT '+cols+' FROM library WHERE channel=? ORDER BY position LIMIT 5').all(channels[0]):[])
+ let results=[]
+ if(mq){
+  const rows=lib.prepare('SELECT '+cols+' FROM library WHERE rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ? LIMIT 80) ORDER BY position, rowid LIMIT 6').all(mq)
+  results=rows.map(hydrate)
+ }
+ if(results.length<6&&matchedCids.length){
+  const seen=new Set(results.map(r=>r.id))
+  const extra=lib.prepare('SELECT '+cols+' FROM library WHERE cid IN (SELECT value FROM json_each(?)) ORDER BY position, rowid LIMIT 6').all(JSON.stringify(matchedCids)).map(hydrate)
+  for(const v of extra)if(!seen.has(v.id)&&results.length<6){results.push(v);seen.add(v.id)}
+ }else if(!results.length&&channels.length&&!isNorm){
+  results=lib.prepare('SELECT '+cols+' FROM library WHERE channel=? ORDER BY position LIMIT 5').all(channels[0])
+ }
  return {channels,results}
 }
 function search({q,channel,filter,theme,page,sort,quick},me,users){
  if(quick)return quickSearch(q)
+ checkVersion()
  const term=clean(q).slice(0,200), conditions=[], params=[]
  const add=(sql,arg)=>{conditions.push(sql);if(arg!==undefined)params.push(arg)}
- if(channel)add('channel=?',String(channel))
+ if(channel){
+  if(isNorm){
+   const cid=cidByName.get(String(channel))
+   if(cid===undefined)return {total:0,channels:[],results:[]}
+   add('cid=?',cid)
+  }else add('channel=?',String(channel))
+ }
  if(theme){
   const ids=channelsMeta.channelsForTheme(String(theme))
-  add('channelId IN (SELECT value FROM json_each(?))',JSON.stringify(ids))
+  if(isNorm){
+   const cids=ids.map(id=>cidByChannelId.get(id)).filter(x=>x!==undefined)
+   add('cid IN (SELECT value FROM json_each(?))',JSON.stringify(cids))
+  }else add('channelId IN (SELECT value FROM json_each(?))',JSON.stringify(ids))
  }
  const mq=matchQuery(q)
- if(mq)add('rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?)', mq)
- else if(term&&hasTerm)add('instr(term,?)>0',term)
- else if(term)add('(lower(title) LIKE ? OR lower(channel) LIKE ?)',undefined)
- if(!mq&&term&&!hasTerm){const like='%'+term+'%';params.push(like,like)}
+ if(isNorm&&term){
+  const matchedCids=chanList.filter(c=>c.clean.includes(term)).map(c=>c.cid)
+  if(mq&&matchedCids.length){
+   conditions.push('(cid IN (SELECT value FROM json_each(?)) OR rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?))')
+   params.push(JSON.stringify(matchedCids),mq)
+  }else if(mq){
+   add('rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?)',mq)
+  }else if(matchedCids.length){
+   add('cid IN (SELECT value FROM json_each(?))',JSON.stringify(matchedCids))
+  }else{
+   add('lower(title) LIKE ?','%'+term+'%')
+  }
+ }else if(!isNorm){
+  if(mq)add('rowid IN (SELECT rowid FROM lookup WHERE lookup MATCH ?)',mq)
+  else if(term&&hasTerm)add('instr(term,?)>0',term)
+  else if(term){conditions.push('(lower(title) LIKE ? OR lower(channel) LIKE ?)');params.push('%'+term+'%','%'+term+'%')}
+ }
  let scores=new Map()
  if(filter==='top'){
   for(const p of users){
@@ -66,41 +137,61 @@ function search({q,channel,filter,theme,page,sort,quick},me,users){
   for(const [id,a] of scores)scores.set(id,a.reduce((x,y)=>x+y,0)/a.length)
   add('id IN (SELECT value FROM json_each(?))',JSON.stringify([...scores.keys()]))
  }
- if(filter==='subs')add('channel IN (SELECT value FROM json_each(?))',JSON.stringify(me.channels))
+ if(filter==='subs'){
+  if(isNorm){
+   const cids=me.channels.map(n=>cidByName.get(n)).filter(x=>x!==undefined)
+   add('cid IN (SELECT value FROM json_each(?))',JSON.stringify(cids))
+  }else add('channel IN (SELECT value FROM json_each(?))',JSON.stringify(me.channels))
+ }
  if(filter==='new')add('id NOT IN (SELECT value FROM json_each(?))',JSON.stringify(me.seen))
  if(filter==='short')add('seconds BETWEEN 1 AND 1199')
  if(filter==='long')add('seconds>=3600')
  const where=conditions.length?' WHERE '+conditions.join(' AND '):''
- const current=dataVersion.get().data_version
- if(version!==current){cached=null;themeCache.clear();version=current}
  const cacheKey=!q&&!channel&&!filter?(theme||'__all__'):''
  let counts
  if(cacheKey==='__all__'&&cached)counts=cached
  else if(cacheKey&&themeCache.has(cacheKey))counts=themeCache.get(cacheKey)
  else{
-  counts=lib.prepare('SELECT channel,count(*) n FROM library'+where+' GROUP BY channel').all(...params)
+  counts=isNorm
+   ?lib.prepare('SELECT cid,count(*) n FROM library'+where+' GROUP BY cid').all(...params).map(r=>({channel:chanByCid.get(r.cid)?.name||'',n:r.n}))
+   :lib.prepare('SELECT channel,count(*) n FROM library'+where+' GROUP BY channel').all(...params)
   if(cacheKey==='__all__')cached=counts
   else if(cacheKey)themeCache.set(cacheKey,counts)
  }
- const channels=[...new Set(counts.map(x=>x.channel))].sort((a,b)=>a.localeCompare(b,'fr'))
+ const channels=[...new Set(counts.map(x=>x.channel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'))
  const total=counts.reduce((s,x)=>s+x.n,0)
  const start=Math.max(0,parseInt(page)||0)*24
  const order=channel?(sort==='old'?'position DESC, rowid':'position, rowid'):'position, rowid'
  const sql='SELECT '+cols+' FROM library'+where+' ORDER BY '+order
  let results
- if(filter==='top')results=lib.prepare(sql).all(...params).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(start,start+24)
- else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start)
+ if(filter==='top')results=lib.prepare(sql).all(...params).map(hydrate).sort((a,b)=>scores.get(b.id)-scores.get(a.id)).slice(start,start+24)
+ else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start).map(hydrate)
  return {total,channels,results}
 }
-const chanAgg=lib.prepare('SELECT channelId,count(*) videoCount,coalesce(sum(seconds),0) totalSeconds FROM library WHERE channel=? GROUP BY channelId ORDER BY videoCount DESC LIMIT 1')
-const chanSeen=lib.prepare('SELECT count(*) n FROM library WHERE channel=? AND id IN (SELECT value FROM json_each(?))')
+const chanAgg=isNorm
+ ?lib.prepare('SELECT cid,count(*) videoCount,coalesce(sum(seconds),0) totalSeconds FROM library WHERE cid=?')
+ :lib.prepare('SELECT channelId,count(*) videoCount,coalesce(sum(seconds),0) totalSeconds FROM library WHERE channel=? GROUP BY channelId ORDER BY videoCount DESC LIMIT 1')
+const chanSeen=isNorm
+ ?lib.prepare('SELECT count(*) n FROM library WHERE cid=? AND id IN (SELECT value FROM json_each(?))')
+ :lib.prepare('SELECT count(*) n FROM library WHERE channel=? AND id IN (SELECT value FROM json_each(?))')
 function channelStats(name,me,users){
- const row=chanAgg.get(String(name||''))
- if(!row)return null
- const cid=row.channelId
- const sub=spotlight.load()[cid]
- const meta=channelsMeta.info(cid)
- const seenCount=me.seen.length?chanSeen.get(String(name),JSON.stringify(me.seen)).n:0
+ checkVersion()
+ let row,channelId,seenCount
+ if(isNorm){
+  const cid=cidByName.get(String(name||''))
+  if(cid===undefined)return null
+  row=chanAgg.get(cid)
+  if(!row||!row.videoCount)return null
+  channelId=chanByCid.get(cid).channelId
+  seenCount=me.seen.length?chanSeen.get(cid,JSON.stringify(me.seen)).n:0
+ }else{
+  row=chanAgg.get(String(name||''))
+  if(!row)return null
+  channelId=row.channelId
+  seenCount=me.seen.length?chanSeen.get(String(name),JSON.stringify(me.seen)).n:0
+ }
+ const sub=spotlight.load()[channelId]
+ const meta=channelsMeta.info(channelId)
  const byVideo=new Map()
  let totalLogs=0,ratingSum=0,ratingCount=0
  for(const p of users){
@@ -123,7 +214,7 @@ function channelStats(name,me,users){
   .slice(0,5)
  return {
   name:String(name),
-  channelId:cid,
+  channelId,
   subscribers:sub?sub[0]:null,
   asOf:sub?sub[1]:null,
   tier:sub?category(sub[0]):null,
@@ -140,6 +231,12 @@ function channelStats(name,me,users){
   topRated
  }
 }
-const recent=lib.prepare('SELECT '+cols+' FROM library WHERE channel=? AND seconds>=180 ORDER BY position LIMIT 8')
-const sample=name=>recent.all(name)
+const recent=isNorm
+ ?lib.prepare('SELECT '+cols+' FROM library WHERE cid=? AND seconds>=180 ORDER BY position LIMIT 8')
+ :lib.prepare('SELECT '+cols+' FROM library WHERE channel=? AND seconds>=180 ORDER BY position LIMIT 8')
+const sample=name=>{
+ if(!isNorm)return recent.all(name)
+ const cid=cidByName.get(name)
+ return cid===undefined?[]:recent.all(cid).map(hydrate)
+}
 module.exports={find,search,sample,channelStats,indexedChannels}

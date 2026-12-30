@@ -1,4 +1,7 @@
-"""Crée une copie ultra-légère et rapide (videos.beta.db + .gz) sans colonne term redondante et avec FTS5 unicode61.
+"""Crée une copie ultra-légère normalisée (videos.beta.db + .gz) :
+- Table channels(cid, channelId, name) séparée (5 278 lignes au lieu de 3M répétitions)
+- Table library(id, title, cid, seconds, position) sans dur/term redondants
+- Index FTS5 unicode61 uniquement sur title
 
 Usage:
   python -X utf8 optimize_db.py --all --out videos.beta.db --gzip
@@ -24,7 +27,8 @@ def main():
     PRAGMA journal_mode=OFF;
     PRAGMA synchronous=OFF;
     PRAGMA page_size=4096;
-    CREATE TABLE library(id text unique,title text,channel text,channelId text,dur text,seconds integer,position integer);
+    CREATE TABLE channels(cid INTEGER PRIMARY KEY, channelId TEXT UNIQUE, name TEXT UNIQUE);
+    CREATE TABLE library(id TEXT UNIQUE, title TEXT, cid INTEGER, seconds INTEGER, position INTEGER);
     """)
 
     keep_cids = None
@@ -38,23 +42,37 @@ def main():
                     keep_cids.add(v['channelId'])
 
     if keep_cids is None:
-        cur = src.execute('SELECT id,title,channel,channelId,dur,seconds,CASE WHEN position<0 THEN 0 ELSE position END FROM library')
+        cur = src.execute('SELECT id,title,channel,channelId,seconds,CASE WHEN position<0 THEN 0 ELSE position END FROM library')
     else:
         placeholders = ','.join('?' for _ in keep_cids)
-        cur = src.execute(f'SELECT id,title,channel,channelId,dur,seconds,CASE WHEN position<0 THEN 0 ELSE position END FROM library WHERE channelId IN ({placeholders})', list(keep_cids))
+        cur = src.execute(f'SELECT id,title,channel,channelId,seconds,CASE WHEN position<0 THEN 0 ELSE position END FROM library WHERE channelId IN ({placeholders})', list(keep_cids))
 
+    chan_map = {}
+    next_cid = 1
     total = 0
     while True:
         rows = cur.fetchmany(25000)
         if not rows:
             break
-        dst.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?,?,?)', rows)
-        total += len(rows)
+        out_rows = []
+        new_chans = []
+        for vid, title, cname, chid, sec, pos in rows:
+            cid = chan_map.get(cname)
+            if cid is None:
+                cid = next_cid
+                next_cid += 1
+                chan_map[cname] = cid
+                new_chans.append((cid, chid, cname))
+            out_rows.append((vid, title, cid, sec or 0, pos or 0))
+        if new_chans:
+            dst.executemany('INSERT OR IGNORE INTO channels VALUES (?,?,?)', new_chans)
+        dst.executemany('INSERT OR IGNORE INTO library VALUES (?,?,?,?,?)', out_rows)
+        total += len(out_rows)
 
     dst.executescript("""
-    CREATE INDEX byChannel ON library(channel, position);
+    CREATE INDEX byChannel ON library(cid, position);
     CREATE INDEX byPos ON library(position);
-    CREATE VIRTUAL TABLE lookup USING fts5(title, channel, content='library', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
+    CREATE VIRTUAL TABLE lookup USING fts5(title, content='library', content_rowid='rowid', tokenize='unicode61 remove_diacritics 2');
     INSERT INTO lookup(lookup) VALUES('rebuild');
     INSERT INTO lookup(lookup) VALUES('optimize');
     VACUUM;
@@ -63,7 +81,7 @@ def main():
     dst.close()
     src.close()
     mb = out_path.stat().st_size / (1024 * 1024)
-    print(f'{out_path.name} créé : {total:,} vidéos · {mb:.1f} Mo', flush=True)
+    print(f'{out_path.name} créé : {total:,} vidéos · {len(chan_map):,} chaînes · {mb:.1f} Mo', flush=True)
 
     if args.gzip:
         gz_path = Path(str(out_path) + '.gz')
