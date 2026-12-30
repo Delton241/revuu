@@ -48,9 +48,10 @@ const channel=v=>b('channel/'+v.channel,esc(v.channel),'muted')
 const later=v=>btn('later/'+v.id,me.later.includes(v.id)?'bookmark-check':'bookmark','','square '+(me.later.includes(v.id)?'lime':''),'À voir')
 const mins=v=>v.dur.split(':').reduce((s,n)=>60*s+Number(n),0)/60
 function card(v){
- let avg=average(v.id)
- return '<article>'+b('video/'+v.id,img(v)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+(me.seen.includes(v.id)?'<em>'+icon('check')+'</em>':''),'thumb')+'<div class="row">'+channel(v)+(avg?'<strong>★ '+avg.toFixed(1)+'</strong>':'')+'</div>'+b('video/'+v.id,esc(v.title),'name')+'</article>'
+ let avg=average(v.id),inLater=me.later.includes(v.id)
+ return '<article><div class="card-wrap">'+b('video/'+v.id,img(v)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+(me.seen.includes(v.id)?'<em>'+icon('check')+'</em>':''),'thumb')+'<div class="card-quick">'+btn('later/'+v.id,inLater?'bookmark-check':'bookmark','',inLater?'lime':'','À voir')+btn('log/'+v.id,'star','','','Noter')+'</div></div><div class="row">'+channel(v)+(avg?'<strong>★ '+avg.toFixed(1)+'</strong>':'')+'</div>'+b('video/'+v.id,esc(v.title),'name')+'</article>'
 }
+const skeletonGrid=(n=10)=>'<div class="skeleton-grid">'+Array.from({length:n},()=>'<div class="skel-card"><div class="skel-box"></div><div class="skel-line short"></div><div class="skel-line"></div></div>').join('')+'</div>'
 const grid=a=>a.length?'<div class="grid">'+a.map(card).join('')+'</div>':empty('Aucune vidéo pour le moment.')
 const from=ids=>ids.map(V).filter(Boolean)
 const features=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4']
@@ -80,8 +81,8 @@ function showcase(k,ranking){
 }
 function themeStrip(){
  if(!themesList.length)return ''
- return '<section class="themes-section"><div class="row"><h2>Explorer par thème</h2>'+btn('explore','arrow-up-right','Tout le catalogue','link')+'</div><div class="theme-grid">'+
- themesList.filter(t=>t.count>0).map(t=>b('theme/'+t.id,icon(t.icon)+'<div><b>'+esc(t.label)+'</b><span>'+numberFR(t.count)+' chaînes</span></div>','theme-card')).join('')+
+ return '<section class="themes-section"><div class="theme-grid">'+
+ themesList.filter(t=>t.count>0).map(t=>b('theme/'+t.id,icon(t.icon)+'<div><b>'+esc(t.label)+'</b><span>'+numberFR(t.count)+'</span></div>','theme-card')).join('')+
  '</div></section>'
 }
 function home(){
@@ -94,9 +95,8 @@ function home(){
  const friendLogs=!isGuest()?flat('logs').filter(l=>l.user!==me&&(me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel))).slice(0,4):[]
  const friendsBlock=friendLogs.length?title('Vu récemment par tes abonnements',btn('feed/follow','arrow-up-right','Voir l’activité','link'))+reviews(friendLogs)+'</section>':''
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
- onboard+myLater+friendsBlock+
+ themeStrip()+onboard+myLater+friendsBlock+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
- themeStrip()+
  showcase('rising',ranking)+showcase('talent',ranking)+
  title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id)).slice(0,5))+'</section>'+
  showcase('established',ranking)+
@@ -110,7 +110,7 @@ function channelHeader(c,info){
  const tierInfo=info.tier?segments[info.tier]:null
  const pct=info.videoCount?Math.min(100,Math.round(info.seenCount*100/info.videoCount)):0
  const hours=Math.round((info.totalSeconds||0)/3600)
- return '<section class="channel-page"><div class="channel-hero"><div class="channel-top"><div class="channel-avatar">'+esc(c.slice(0,1).toUpperCase())+'</div><div class="channel-id"><h2>'+esc(c)+'</h2><div class="line wrap channel-sub">'+
+ return '<section class="channel-page"><div class="channel-hero'+(info.tier?' '+info.tier:'')+'"><div class="channel-top"><div class="channel-avatar">'+esc(c.slice(0,1).toUpperCase())+'</div><div class="channel-id"><h2>'+esc(c)+'</h2><div class="line wrap channel-sub">'+
  (info.handle?'<span>'+esc(info.handle)+'</span>':'')+
  (info.subscribers?'<span title="Relevé du '+esc(info.asOf||'')+'">'+numberFR(info.subscribers)+' abonnés</span>':'')+
  (tierInfo?'<span class="tier-badge '+info.tier+'">'+icon(tierInfo[2])+tierInfo[0]+'</span>':'')+
@@ -399,10 +399,11 @@ function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
  if(page==='channel')id=route.slice(8)
- $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre… (/)" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+[['explore','Explorer','compass'],['lists','Listes','list'],['feed','Activité','activity']].map(([k,l,ic])=>b(k,icon(ic)+esc(l),page===k?'selected':'')).join('')+'</nav><form id="search" autocomplete="off">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre… (/)" name="query" value="'+esc(q)+'"><div id="quick-search" class="quick-search"></div></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
  bindQuickSearch()
+ clearInterval(heroTimer)
  if(page==='explore'||page==='channel'){
- main.innerHTML=empty('Recherche en cours…')
+ main.innerHTML=skeletonGrid(10)
  explore(page==='channel'?id:'',request).catch(()=>{if(request===requestNumber)main.innerHTML=empty('Recherche indisponible. Actualise la page.')})
  }
  else if(page==='profile'){
@@ -420,10 +421,13 @@ function render(){
  main.innerHTML=l?title(l.value,'<div class="line">'+btn('share/list/'+id,'share-2','','square','Partager cette liste')+(l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+'</div>')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
  }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel)))+'</section>'
  else if(page==='video'&&id){
-  main.innerHTML=home()
-  openVideoById(id)
+  main.innerHTML=skeletonGrid(4)
+  renderVideoPage(id,request)
  }
- else main.innerHTML=home()
+ else{
+  main.innerHTML=home()
+  startHeroAuto()
+ }
  main.insertAdjacentHTML('beforeend',credit)
  icons()
 }
@@ -432,36 +436,62 @@ function modal(html){
  if(!dlg.open)dlg.showModal()
  dlg.scrollTop=0;icons()
 }
-async function openVideoById(id){
- let v=V(id)
- if(!v){
-  const r=await fetch('/api/video/'+encodeURIComponent(id)).catch(()=>null)
-  if(!r||!r.ok)return notify('Vidéo introuvable.')
-  const d=await r.json()
-  addIndex(d.video)
-  d.related?.forEach(addIndex)
-  v=d.video
- }
- dlg.dataset.video=v.id
- video(v)
+let heroTimer
+function startHeroAuto(){
+ clearInterval(heroTimer)
+ heroTimer=setInterval(()=>{
+  if(dlg.open||document.hidden||$('.hero:hover'))return
+  hero=(hero+1)%features.length
+  const el=$('.hero')
+  if(!el)return
+  const active=features.map(V).filter(Boolean)
+  if(active.length<2)return
+  const v=active[hero%active.length]
+  el.outerHTML='<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+active.map((_,i)=>b('slide/'+i,'',hero%active.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'
+  icons()
+ },7000)
 }
-function video(v){
- let avg=average(v.id)
+async function renderVideoPage(id,reqId){
+ let v=V(id),related=[]
+ try{
+  const r=await fetch('/api/video/'+encodeURIComponent(id))
+  if(r.ok){
+   const d=await r.json()
+   addIndex(d.video);d.related?.forEach(addIndex)
+   v=d.video;related=d.related||[]
+  }
+ }catch{}
+ if(reqId!==requestNumber)return
+ if(!v){main.innerHTML=empty('Vidéo introuvable.')+credit;return}
+ const avg=average(v.id)
  const heartsOf=k=>people.filter(p=>p.hearts.includes(k)).length
  const vidLogs=flat('logs').filter(l=>l.id===v.id).sort((a,b)=>heartsOf(b.key)-heartsOf(a.key)||b.time-a.time)
- modal('<div class="poster">'+img(v,true)+'<a href="https://youtu.be/'+v.id+'" target="_blank" rel="noopener">'+icon('play')+' YouTube</a></div><h2>'+esc(v.title)+'</h2>'+channel(v)+' · '+esc(v.dur||'YouTube')+' · '+(avg?'★ '+avg.toFixed(2)+'/5':'Pas encore notée')+
- '<div class="line wrap">'+btn('log/'+v.id,'star','Noter / écrire','primary')+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active chip':'chip')).join('')+btn('choose/'+v.id,'list-plus','Liste','chip')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div><h3>Journal et critiques</h3>'+reviews(vidLogs)+'<div id="related-vids"></div>')
- fetch('/api/video/'+encodeURIComponent(v.id)).then(r=>r.ok?r.json():null).then(d=>{
-  const box=$('#related-vids')
-  if(!box||dlg.dataset.video!==v.id||!d?.related?.length)return
-  d.related.forEach(addIndex)
-  box.innerHTML='<h3 class="related-title">Autres vidéos de '+esc(v.channel)+'</h3><div class="related-grid">'+d.related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>'
- }).catch(()=>{})
+ const ratings=people.map(p=>p.logs.find(l=>l.id===v.id&&l.rating)?.rating).filter(Boolean)
+ const dist=Array.from({length:10},(_,i)=>ratings.filter(r=>r===(i+1)/2).length)
+ const maxD=Math.max(1,...dist)
+ const myLog=me.logs.find(l=>l.id===v.id)
+ const logCta=myLog?btn('log/'+v.id+'/'+myLog.key,'pencil','Modifier ma note'+(myLog.rating?' (★ '+myLog.rating+')':''),'primary full')+btn('log/'+v.id,'plus','+ Nouveau visionnage','chip full'):btn('log/'+v.id,'star','Noter / écrire une critique','primary full')
+ main.innerHTML='<section class="video-page"><div class="video-backdrop">'+img(v,true)+'</div><div class="video-layout"><div class="video-main">'+
+ '<div class="poster">'+img(v,true)+'<a href="https://youtu.be/'+v.id+'" target="_blank" rel="noopener">'+icon('play')+' Regarder sur YouTube</a></div>'+
+ '<h1>'+esc(v.title)+'</h1>'+
+ '<div class="video-meta-bar">'+channel(v)+(v.dur?'<span>· '+esc(v.dur)+'</span>':'')+(v.subscribers?'<span>· '+numberFR(v.subscribers)+' abonnés</span>':'')+'</div>'+
+ '<h3>Journal et critiques ('+vidLogs.length+')</h3>'+reviews(vidLogs)+
+ (related.length?'<h3 class="related-title">Autres vidéos de '+esc(v.channel)+'</h3><div class="related-grid">'+related.map(x=>b('video/'+x.id,img(x)+'<div><b>'+esc(x.title)+'</b><small>'+esc(x.dur)+'</small></div>','related-item')).join('')+'</div>':'')+
+ '</div><aside class="video-panel">'+
+ '<div class="panel-rating"><div><strong>'+(avg?'★ '+avg.toFixed(2):'—')+'</strong><span> '+(avg?'/ 5':'Pas encore notée')+'</span></div><span>'+ratings.length+' note'+(ratings.length>1?'s':'')+'</span></div>'+
+ (ratings.length?'<div class="mini-hist">'+dist.map((n,i)=>'<i title="★ '+((i+1)/2)+' : '+n+'" style="height:'+Math.max(6,Math.round(n*100/maxD))+'%"></i>').join('')+'</div>':'')+
+ logCta+
+ '<div class="panel-grid">'+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active':'')).join('')+'</div>'+
+ '<div class="line">'+btn('choose/'+v.id,'list-plus','Liste','glass full')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div>'+
+ '</aside></div></section>'+credit
+ icons()
 }
+function video(v){go('video/'+v.id)}
 function form(name,label,html,action='Enregistrer'){
  modal('<form id="'+name+'"><h2>'+esc(label)+'</h2>'+html+'<button type="submit" class="primary">'+action+'</button></form>')
 }
-function rate(){ $('#stars').innerHTML=Array.from({length:10},(_,i)=>b('rate/'+(i+1)/2,'<span>★</span>',stars>=(i+1)/2?'lime':'',((i+1)/2)+'/5')).join('')+' '+(stars||'–')+'/5' }
+const STAR_WORDS={0.5:'À oublier',1:'Très faible',1.5:'Faible',2:'Moyen',2.5:'Sympa',3:'Pas mal',3.5:'Bon',4:'Très bon',4.5:'Incroyable',5:'Chef-d’œuvre'}
+function rate(){ $('#stars').innerHTML=Array.from({length:10},(_,i)=>b('rate/'+(i+1)/2,'<span>★</span>',stars>=(i+1)/2?'lime':'',((i+1)/2)+'/5')).join('')+' '+(stars||'–')+'/5'+(STAR_WORDS[stars]?'<span class="star-word">'+STAR_WORDS[stars]+'</span>':'') }
 function log(v,key){
  const l=me.logs.find(l=>l.key===key)
  stars=l?.rating||0
@@ -499,7 +529,7 @@ async function act(path){
  if(op==='turn'){offsets[id]++;return render()}
  if(op==='explain')return modal('<h2>Comment les chaînes sont choisies</h2><p>Le classement compte les vidéos journalisées sur Revuu ces 30 derniers jours. Revoir la même vidéo plusieurs fois ne compte qu’une fois par membre.</p><p>Une chaîne entre au classement dès que trois membres différents ont enregistré au moins une de ses vidéos. Sa vidéo la plus journalisée la représente.</p><p>En attendant, Découverte présente une sélection quotidienne de chaînes indépendantes. La flèche permet de découvrir les suivantes.</p><p>Les seuils utilisent les derniers relevés disponibles. Les compteurs peuvent être arrondis ou avoir évolué. Les chaînes sans relevé restent dans Explorer.</p>')
  if(op==='close')return dlg.close()
- if(op==='video'&&id)return openVideoById(id)
+ if(op==='video'&&id)return go('video/'+id)
  if(op==='listsort'){listSort=id||'recent';return render()}
  if(op==='share'){
   const target=path.slice(6)
