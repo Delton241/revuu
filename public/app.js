@@ -103,6 +103,7 @@ function home(){
  title('Dernières critiques')+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
 }
 let requestNumber=0
+const exploreCache=new Map()
 const themeLabel=id=>themesList.find(t=>t.id===id)?.label||id
 function channelHeader(c,info){
  const subBtn=btn('channels/'+c,'radio',me.channels.includes(c)?'Abonné':'Suivre la chaîne','primary')
@@ -128,12 +129,22 @@ function channelHeader(c,info){
 async function explore(c,request){
  const term=norm(q)
  const params=new URLSearchParams({channel:c,q,filter,theme:c?'':theme,sort,page:limit/24-1})
- const [response,info]=await Promise.all([
-  fetch('/api/search?'+params),
-  c?fetch('/api/channel?'+new URLSearchParams({name:c})).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)
- ])
- if(!response.ok)throw Error('Recherche indisponible')
- const {total,channels,results:a}=await response.json()
+ const cacheKey=c+'|'+params.toString()
+ let data,info
+ const hit=exploreCache.get(cacheKey)
+ if(hit&&Date.now()-hit.at<45000){
+  data=hit.data;info=hit.info
+ }else{
+  const [response,chInfo]=await Promise.all([
+   fetch('/api/search?'+params),
+   c?fetch('/api/channel?'+new URLSearchParams({name:c})).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)
+  ])
+  if(!response.ok)throw Error('Recherche indisponible')
+  data=await response.json();info=chInfo
+  if(exploreCache.size>12)exploreCache.delete(exploreCache.keys().next().value)
+  exploreCache.set(cacheKey,{data,info,at:Date.now()})
+ }
+ const {total,channels,results:a}=data
  if(request!==requestNumber)return
  a.forEach(addIndex)
  if(info?.topRated)info.topRated.forEach(x=>addIndex(x.video))
@@ -172,7 +183,7 @@ function social(x){
  return '<div class="line">'+btn('heart/'+x.key,'heart',people.filter(p=>p.hearts.includes(x.key)).length+'',me.hearts.includes(x.key)?'lime':'','J’aime')+btn('reply/'+x.key,'message-circle',comments.length+'','', 'Commenter')+(x.user!==me?btn('report/review/'+x.key,'flag','','report-btn','Signaler'):'')+'</div>'+comments.map(c=>'<p>'+person(c.user)+' '+esc(c.value)+(c.user===me?btn('remove/comments/'+c.key,'x','','','Supprimer'):btn('report/comment/'+c.key,'flag','','report-btn','Signaler'))+'</p>').join('')
 }
 function reviews(a){
- return a.length?a.map(l=>'<div class="review"><div class="line wrap">'+person(l.user)+'<span>'+esc(l.date)+'</span>'+(l.rating?'<strong>★ '+l.rating+'/5</strong>':'')+(l.user===me?btn('log/'+l.id+'/'+l.key,'pencil','','','Modifier')+btn('remove/logs/'+l.key,'trash-2','','','Supprimer'):'')+'</div>'+b('video/'+l.id,esc(V(l.id)?.title),'name')+(l.spoiler?'<details><summary>Afficher le spoiler</summary>':'')+'<p>'+esc(l.value)+'</p>'+(l.spoiler?'</details>':'')+'<span>'+esc(l.tags)+'</span>'+social(l)+'</div>').join(''):empty('Aucune entrée pour le moment.')
+ return a.length?a.map(l=>'<div class="review"><div class="line wrap">'+person(l.user)+'<span>'+esc(l.date)+'</span>'+(l.rating?'<strong>★ '+l.rating+'/5</strong>':'')+(l.rating||l.value?btn('share-review/'+l.key,'image','','','Partager en image'):'')+(l.user===me?btn('log/'+l.id+'/'+l.key,'pencil','','','Modifier')+btn('remove/logs/'+l.key,'trash-2','','','Supprimer'):'')+'</div>'+b('video/'+l.id,esc(V(l.id)?.title),'name')+(l.spoiler?'<details><summary>Afficher le spoiler</summary>':'')+'<p>'+esc(l.value)+'</p>'+(l.spoiler?'</details>':'')+'<span>'+esc(l.tags)+'</span>'+social(l)+'</div>').join(''):empty('Aucune entrée pour le moment.')
 }
 function lists(a){
  return a.length?a.map(l=>'<div class="review">'+person(l.user)+b('list/'+l.key,esc(l.value)+' · '+l.ids.length,'name')+grid(from(l.ids.slice(0,5)))+'</div>').join(''):empty('Aucune liste pour le moment.')
@@ -383,15 +394,124 @@ function downloadRewindPNG(r){
  a.click()
  notify('Image Rewind téléchargée !')
 }
+function loadImg(src){
+ return new Promise(resolve=>{
+  if(!src)return resolve(null)
+  const im=new Image()
+  im.crossOrigin='anonymous'
+  im.onload=()=>resolve(im)
+  im.onerror=()=>resolve(null)
+  im.src=src
+ })
+}
+async function downloadTop4PNG(uidParam){
+ const p=P(uidParam)||me
+ const list=from(p.fav).slice(0,4)
+ if(!list.length)return notify('Ajoute d’abord au moins une vidéo dans ton Top 4.')
+ notify('Génération de la carte Top 4…')
+ const imgs=await Promise.all(list.map(v=>loadImg('/api/thumb/'+v.id)))
+ const W=1080,H=1350,cv=document.createElement('canvas')
+ cv.width=W;cv.height=H
+ const ctx=cv.getContext('2d')
+ const bg=ctx.createLinearGradient(0,0,W,H)
+ bg.addColorStop(0,'#171b26');bg.addColorStop(0.55,'#101116');bg.addColorStop(1,'#191f13')
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
+ const g1=ctx.createRadialGradient(W*0.86,H*0.1,20,W*0.86,H*0.1,520)
+ g1.addColorStop(0,'rgba(210,254,80,0.22)');g1.addColorStop(1,'rgba(210,254,80,0)')
+ ctx.fillStyle=g1;ctx.fillRect(0,0,W,H)
+ ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=3
+ ctx.beginPath();ctx.roundRect(44,44,W-88,H-88,42);ctx.stroke()
+ ctx.fillStyle='#fafafa';ctx.font='800 54px Manrope,sans-serif';ctx.fillText('rev',92,136)
+ const rw=ctx.measureText('rev').width
+ ctx.fillStyle='#d2fe50';ctx.fillText('uu',92+rw,136)
+ ctx.fillStyle='rgba(255,255,255,0.72)';ctx.font='700 26px Manrope,sans-serif';ctx.textAlign='right'
+ ctx.fillText('MON TOP 4 YOUTUBE',W-92,130)
+ ctx.textAlign='left'
+ ctx.fillStyle='#ffffff';ctx.font='800 44px Manrope,sans-serif';ctx.fillText(p.name,92,226)
+ ctx.fillStyle='#a3a4ac';ctx.font='600 26px Manrope,sans-serif'
+ ctx.fillText(numberFR(p.seen.length)+' vidéos vues · '+numberFR(p.logs.length)+' critiques',92,268)
+ const cardW=432,cardH=390
+ list.forEach((v,i)=>{
+  const x=92+(i%2)*(cardW+32),y=320+Math.floor(i/2)*(cardH+32)
+  ctx.fillStyle='rgba(255,255,255,0.05)';ctx.beginPath();ctx.roundRect(x,y,cardW,cardH,24);ctx.fill()
+  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.stroke()
+  const im=imgs[i]
+  if(im){
+   ctx.save();ctx.beginPath();ctx.roundRect(x+14,y+14,cardW-28,228,16);ctx.clip()
+   ctx.drawImage(im,x+14,y+14,cardW-28,228);ctx.restore()
+  }
+  ctx.fillStyle='#d2fe50';ctx.beginPath();ctx.roundRect(x+26,y+26,46,38,10);ctx.fill()
+  ctx.fillStyle='#101113';ctx.font='800 24px Manrope,sans-serif';ctx.fillText('#'+(i+1),x+36,y+53)
+  ctx.fillStyle='#a3a4ac';ctx.font='700 22px Manrope,sans-serif';ctx.fillText(v.channel.slice(0,32),x+18,y+276)
+  ctx.fillStyle='#ffffff';ctx.font='800 26px Manrope,sans-serif';wrapText(ctx,v.title,x+18,y+314,cardW-36,33,2)
+ })
+ ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif'
+ ctx.fillText('revuu.onrender.com',92,1246)
+ const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-top4-'+p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png'})
+ a.click();notify('Carte Top 4 téléchargée !')
+}
+async function downloadReviewPNG(key){
+ const l=flat('logs').find(x=>x.key===key)
+ const v=l&&V(l.id)
+ if(!l||!v)return
+ notify('Génération de la carte critique…')
+ const im=await loadImg('/api/thumb/'+v.id)
+ const W=1080,H=1080,cv=document.createElement('canvas')
+ cv.width=W;cv.height=H
+ const ctx=cv.getContext('2d')
+ const bg=ctx.createLinearGradient(0,0,W,H)
+ bg.addColorStop(0,'#171a24');bg.addColorStop(1,'#101116')
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
+ ctx.strokeStyle='rgba(255,255,255,0.14)';ctx.lineWidth=3
+ ctx.beginPath();ctx.roundRect(44,44,W-88,H-88,42);ctx.stroke()
+ if(im){
+  ctx.save();ctx.beginPath();ctx.roundRect(88,88,W-176,440,26);ctx.clip()
+  ctx.drawImage(im,88,88,W-176,440);ctx.restore()
+ }
+ ctx.fillStyle='#a3a4ac';ctx.font='700 28px Manrope,sans-serif';ctx.fillText(v.channel,88,582)
+ ctx.fillStyle='#ffffff';ctx.font='800 38px Manrope,sans-serif';wrapText(ctx,v.title,88,632,W-176,48,2)
+ if(l.rating){
+  ctx.fillStyle='#d2fe50';ctx.font='800 44px Manrope,sans-serif'
+  ctx.fillText('★ '+l.rating+'/5'+(STAR_WORDS[l.rating]?' · '+STAR_WORDS[l.rating]:''),88,754)
+ }
+ if(l.value){
+  ctx.fillStyle='#e2e3ea';ctx.font='600 30px Manrope,sans-serif'
+  wrapText(ctx,'« '+l.value+' »',88,l.rating?820:768,W-176,42,3)
+ }
+ ctx.fillStyle='#a3a4ac';ctx.font='700 26px Manrope,sans-serif';ctx.fillText('Par '+l.user.name+' · '+l.date,88,990)
+ ctx.textAlign='right';ctx.fillStyle='#d2fe50';ctx.font='800 34px Manrope,sans-serif';ctx.fillText('revuu',W-88,992)
+ const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-critique-'+v.id+'.png'})
+ a.click();notify('Carte critique téléchargée !')
+}
+function affinityBetween(a,b){
+ if(!a||!b||a===b||!a.seen.length||!b.seen.length)return null
+ const bSeen=new Set(b.seen)
+ const shared=a.seen.filter(id=>bSeen.has(id))
+ if(!shared.length)return null
+ const aRate=new Map(),bRate=new Map()
+ for(const l of a.logs)if(l.rating&&!aRate.has(l.id))aRate.set(l.id,l.rating)
+ for(const l of b.logs)if(l.rating&&!bRate.has(l.id))bRate.set(l.id,l.rating)
+ const ratedBoth=[...aRate.keys()].filter(id=>bRate.has(id))
+ let pct
+ if(ratedBoth.length){
+  const diff=ratedBoth.reduce((s,id)=>s+Math.abs(aRate.get(id)-bRate.get(id)),0)/ratedBoth.length
+  pct=Math.max(15,Math.round((1-diff/4.5)*100))
+ }else{
+  const union=new Set([...a.seen,...b.seen]).size
+  pct=Math.min(96,Math.max(25,Math.round((shared.length/Math.min(a.seen.length,b.seen.length))*75+(shared.length/union)*25)))
+ }
+ return {pct,shared:shared.length}
+}
 function profile(p,tab=''){
  const own=p===me,logs=flat('logs').filter(l=>l.user===p),ratings=logs.filter(l=>l.rating)
  const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
  const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):allIds.map(V).filter(Boolean).reduce((s,v)=>s+mins(v),0)
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
  const followers=people.filter(u=>u.follow.includes(p.id)).length
- return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil'))+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+'</div></div></div>'+
+ const aff=!own&&!isGuest()?affinityBetween(me,p):null
+ return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+(aff?'<span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil'))+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+'</div></div></div>'+
  '<div class="line wrap">'+Object.entries({'':'Favoris',seen:'Vues',later:'À voir',likes:'J’aime',logs:'Journal',lists:'Listes',stats:'Statistiques',follow:'Abonnements'}).map(([k,l])=>chip('profile/'+p.id+'/'+k,l,k===tab)).join('')+'</div>'+
- (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
+ (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):(!tab&&p.fav.length?'<div class="row" style="margin-top:8px"><h3>Top 4 favoris</h3>'+btn('share-top4/'+p.id,'image','Partager en image (PNG)','chip')+'</div>':'')+grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
 }
 
 const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+'</div></footer>'
@@ -403,7 +523,8 @@ function render(){
  bindQuickSearch()
  clearInterval(heroTimer)
  if(page==='explore'||page==='channel'){
- main.innerHTML=skeletonGrid(10)
+ const cacheKey=(page==='channel'?id:'')+'|'+new URLSearchParams({channel:page==='channel'?id:'',q,filter,theme:page==='channel'?'':theme,sort,page:limit/24-1}).toString()
+ if(!exploreCache.has(cacheKey))main.innerHTML=skeletonGrid(10)
  explore(page==='channel'?id:'',request).catch(()=>{if(request===requestNumber)main.innerHTML=empty('Recherche indisponible. Actualise la page.')})
  }
  else if(page==='profile'){
@@ -458,6 +579,8 @@ function drawVideoPage(v,related=[]){
  const dist=Array.from({length:10},(_,i)=>ratings.filter(r=>r===(i+1)/2).length)
  const maxD=Math.max(1,...dist)
  const myLog=me.logs.find(l=>l.id===v.id)
+ const myRate=myLog?.rating||0
+ const quickStars='<div class="fast-rate"><span class="muted" style="font-size:12px">Note rapide</span><div class="fast-stars">'+Array.from({length:10},(_,i)=>{const r=(i+1)/2;return b('fastrate/'+v.id+'/'+r,'<span>★</span>',myRate>=r?'lime':'','Noter '+r+'/5')}).join('')+'</div></div>'
  const logCta=myLog?btn('log/'+v.id+'/'+myLog.key,'pencil','Modifier ma note'+(myLog.rating?' (★ '+myLog.rating+')':''),'primary full')+btn('log/'+v.id,'plus','+ Nouveau visionnage','chip full'):btn('log/'+v.id,'star','Noter / écrire une critique','primary full')
  main.innerHTML='<section class="video-page"><div class="video-backdrop">'+img(v,true)+'</div><div class="video-layout"><div class="video-main">'+
  '<div class="poster">'+img(v,true)+'<a href="https://youtu.be/'+v.id+'" target="_blank" rel="noopener">'+icon('play')+' Regarder sur YouTube</a></div>'+
@@ -468,7 +591,7 @@ function drawVideoPage(v,related=[]){
  '</div><div class="video-panel">'+
  '<div class="panel-rating"><div><strong>'+(avg?'★ '+avg.toFixed(2):'—')+'</strong><span>'+(avg?'/ 5':'Pas encore notée')+'</span></div><span>'+ratings.length+' note'+(ratings.length>1?'s':'')+'</span></div>'+
  (ratings.length?'<div class="mini-hist">'+dist.map((n,i)=>'<i title="★ '+((i+1)/2)+' : '+n+'" style="height:'+Math.max(6,Math.round(n*100/maxD))+'%"></i>').join('')+'</div>':'')+
- logCta+
+ quickStars+logCta+
  '<div class="panel-grid">'+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active':'')).join('')+'</div>'+
  '<div class="line">'+btn('choose/'+v.id,'list-plus','Liste','glass full')+btn('share/video/'+v.id,'share-2','','square','Partager cette vidéo')+'</div>'+
  '</div></div></section>'+credit
@@ -538,10 +661,25 @@ async function act(path){
  if(op==='listsort'){listSort=id||'recent';return render()}
  if(op==='share'){
   const target=path.slice(6)
-  const url=location.origin+'/#'+encodeURIComponent(target).replaceAll('%2F','/')
+  let url=location.origin+'/#'+encodeURIComponent(target).replaceAll('%2F','/')
+  if(target.startsWith('video/'))url=location.origin+'/v/'+encodeURIComponent(target.slice(6))
+  else if(target.startsWith('profile/'))url=location.origin+'/u/'+encodeURIComponent(target.slice(8))
   if(navigator.share){navigator.share({title:'Revuu',url}).catch(()=>{})}
   else{navigator.clipboard?.writeText(url).catch(()=>{});notify('Lien copié !')}
   return
+ }
+ if(op==='share-top4')return downloadTop4PNG(id)
+ if(op==='share-review')return downloadReviewPNG(id)
+ if(op==='fastrate'){
+  if(requireAuth('Connecte-toi pour noter cette vidéo.'))return
+  const r=Number(key)
+  let prev=me.logs.find(l=>l.id===id)
+  if(prev)prev.rating=r
+  else me.logs=[{key:uid(),time:Date.now(),id,date:today(),value:'',tags:'',rating:r,spoiler:false},...me.logs]
+  if(!me.seen.includes(id))me.seen.unshift(id)
+  me.later=me.later.filter(x=>x!==id)
+  await save()
+  return notify('Notée ★ '+r+'/5'+(STAR_WORDS[r]?' · '+STAR_WORDS[r]:''))
  }
  if(op==='log'){if(requireAuth('Connecte-toi pour noter ou écrire une critique.'))return;return log(v,key)}
  if(op==='rate'){stars=stars===+id?0:+id;return rate()}

@@ -258,6 +258,14 @@ footer a{text-decoration:underline}
 .channel-hero.rising{box-shadow:0 0 60px -24px #d2fe5044}
 .channel-hero.talent{box-shadow:0 0 60px -24px #bdabff44}
 .channel-hero.established{box-shadow:0 0 60px -24px #ffd57844}
+.affinity-pill{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:750;color:#bdabff;background:#bdabff1c;border:1px solid #bdabff3a;padding:3px 10px;border-radius:999px}
+.affinity-pill svg{width:13px;height:13px}
+.fast-rate{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:8px 12px;background:#ffffff06;border:1px solid #ffffff10;border-radius:12px;width:100%}
+.fast-stars{display:flex;align-items:center;gap:0}
+.fast-stars button{margin:0;width:14px;overflow:hidden;font:26px/1 Arial;color:#4a4c56}
+.fast-stars span{width:28px;flex:none;color:inherit}
+.fast-stars button:nth-child(even) span{transform:translateX(-14px)}
+.fast-stars .lime,.fast-stars button:hover{color:var(--accent)}
 @media(max-width:1050px){.video-layout{grid-template-columns:1fr}.video-panel{position:static}.skeleton-grid{grid-template-columns:repeat(2,minmax(0,1fr))}}
 .profile-id{flex:1;min-width:220px}
 .profile-id h2{margin:0;font-size:28px}

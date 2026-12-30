@@ -1,4 +1,4 @@
-const express=require('express'),app=express(),crypto=require('node:crypto'),zlib=require('node:zlib')
+const express=require('express'),app=express(),crypto=require('node:crypto'),zlib=require('node:zlib'),fs=require('node:fs')
 try{process.loadEnvFile?.()}catch{}
 const SB_URL=(process.env.SUPABASE_URL||'').replace(/\/$/,'')
 const SB_KEY=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||''
@@ -325,6 +325,40 @@ app.post('/api/save',async(req,res)=>{
  }
  db.prepare('UPDATE profiles SET data=? WHERE token=?').run(JSON.stringify(u),req.key)
  res.json(rows('profiles'))
+})
+app.get('/api/thumb/:id',async(req,res)=>{
+ const id=String(req.params.id||'')
+ if(!/^[\w-]{11}$/.test(id))return res.sendStatus(400)
+ try{
+  const r=await fetch('https://i.ytimg.com/vi/'+id+'/mqdefault.jpg')
+  if(!r.ok)return res.sendStatus(404)
+  res.set('Content-Type','image/jpeg')
+  res.set('Cache-Control','public, max-age=86400')
+  res.send(Buffer.from(await r.arrayBuffer()))
+ }catch{res.sendStatus(502)}
+})
+const baseHtml=fs.readFileSync('public/index.html','utf8')
+const escHtml=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
+function ogPage(title,desc,image,hashTarget){
+ return baseHtml
+  .replace(/<title>.*?<\/title>/,'<title>'+escHtml(title)+'</title>')
+  .replace(/<meta property="og:title" content="[^"]*">/,'<meta property="og:title" content="'+escHtml(title)+'">')
+  .replace(/<meta property="og:description" content="[^"]*">/,'<meta property="og:description" content="'+escHtml(desc)+'">')
+  .replace(/<\/head>|<body>/,(image?'<meta property="og:image" content="'+escHtml(image)+'">':'')+'<script>location.replace("/#'+hashTarget+'")</script><body>')
+}
+app.get('/v/:id',(req,res)=>{
+ const id=String(req.params.id||'')
+ const v=/^[\w-]{11}$/.test(id)?library.find(id):null
+ if(!v)return res.redirect('/#video/'+encodeURIComponent(id))
+ res.type('html').send(ogPage(v.title+' — '+v.channel+' · Revuu','Regardée et notée sur Revuu — Le journal du YouTube francophone.','https://i.ytimg.com/vi/'+v.id+'/hqdefault.jpg','video/'+v.id))
+})
+app.get('/u/:id',async(req,res)=>{
+ const id=String(req.params.id||'')
+ const people=CLOUD?await cloudPeople():rows('profiles')
+ const p=people.find(x=>x.id===id)
+ if(!p)return res.redirect('/#profile/'+encodeURIComponent(id))
+ const desc=p.seen.length+' vidéos vues · '+p.logs.length+' visionnages sur Revuu'+(p.bio?' — '+p.bio:'')
+ res.type('html').send(ogPage(p.name+' sur Revuu',desc,'','profile/'+encodeURIComponent(p.id)))
 })
 app.use('/icons',express.static('node_modules/lucide/dist/umd',{maxAge:'30d'}))
 app.use('/fonts',express.static('node_modules/@fontsource-variable/manrope/files',{maxAge:'30d'}))
