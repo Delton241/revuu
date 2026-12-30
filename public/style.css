@@ -1,4 +1,5 @@
 @font-face{font-family:Manrope;src:url('/fonts/manrope-latin-wght-normal.woff2')}
+@font-face{font-family:Bricolage;src:url('/fonts/bricolage-latin.woff2') format('woff2');font-weight:700 800;font-display:swap}
 *{box-sizing:border-box}
 :root{--accent:#d2fe50;--violet:#bdabff;--gold:#ffd578;--muted:#9c9da8;--bg:#0c0d10;--surface:#15161c;--border:#ffffff12;color-scheme:dark}
 body{margin:0;background:radial-gradient(ellipse 80% 45% at 50% -10%,#d2fe500c,transparent 60%),var(--bg);color:#fafafa;font:600 14px Manrope,sans-serif;overflow-wrap:anywhere;-webkit-font-smoothing:antialiased}
@@ -546,4 +547,160 @@ body.rewind-mode main{width:100%;max-width:none;padding:0;margin:0}
  .rw-mcol span{font-size:9px}
  .rw-final-card{padding:16px}
  .rw-nav{padding:10px 14px 14px}
+}
+
+/* === DA POP & COLORÉ === */
+:root{
+ --bg:#0d0e15;
+ --surface:#161822;
+ --display:'Bricolage',Manrope,sans-serif;
+}
+body{
+ background:
+  radial-gradient(ellipse 60% 38% at 14% -6%,#d2fe5014,transparent 60%),
+  radial-gradient(ellipse 52% 34% at 88% -4%,#bdabff18,transparent 58%),
+  radial-gradient(ellipse 46% 30% at 50% 108%,#ff6b9d10,transparent 60%),
+  var(--bg);
+}
+.logo,h1,h2,h3,.profile-kpis b,.stat b,.stat-card b,.rw-mega,.rw-big,.rw-stat-hero strong,.rewind-brand{
+ font-family:var(--display);
+}
+.logo{font-size:32px;letter-spacing:-1.4px}
+header{background:#0d0e15cc;border-bottom-color:#ffffff10}
+#search{background:#1b1d28;border:1px solid #ffffff12}
+#search:focus-within{outline:0;border-color:var(--accent);box-shadow:0 0 0 3px #d2fe5026}
+
+/* Tactile pop buttons */
+.primary,.glass,.square,.chip,.poster a{border-radius:14px}
+.primary{background:linear-gradient(135deg,#d9ff5e,#b8f942);box-shadow:0 4px 18px #d2fe5028}
+.primary:hover{background:linear-gradient(135deg,#e4ff82,#c8ff54);box-shadow:0 6px 24px #d2fe5044;transform:translateY(-1px)}
+.glass:hover,.chip:hover,.square:hover{background:#ffffff20;border-color:#ffffff2a}
+
+/* Hero Pop Cinéma + mini-vignettes cliquables */
+.hero{
+ border-radius:28px;
+ border:1px solid #ffffff1a;
+ box-shadow:0 20px 60px #00000066,0 0 0 1px #ffffff08 inset;
+}
+.hero:after{
+ background:
+  linear-gradient(95deg,#10121d 4%,#10121df2 28%,#10121dc8 42%,transparent 72%),
+  linear-gradient(0deg,#0d0e15bb 0%,transparent 48%);
+}
+.copy label{
+ background:#d2fe501e;
+ border:1px solid #d2fe5044;
+ padding:5px 12px;
+ border-radius:999px;
+ font-size:11px;
+ letter-spacing:1.4px;
+}
+.slider{gap:8px;bottom:22px;right:2.6%;align-items:center}
+.dot{
+ width:62px;height:36px;border-radius:10px;overflow:hidden;
+ border:2px solid #ffffff30;background:#161822;opacity:.62;
+ padding:0;transition:transform .2s ease,opacity .2s ease,border-color .2s ease,box-shadow .2s ease;
+}
+.dot img{position:static!important;z-index:1!important;width:100%!important;height:100%!important;object-fit:cover;display:block}
+.dot:hover{opacity:.95;transform:translateY(-2px)}
+.dot.current{width:76px;height:44px;opacity:1;border-color:var(--accent);box-shadow:0 0 18px #d2fe5066;background:#161822}
+
+/* Signature colors per theme */
+.theme-card{
+ --tc:var(--accent);
+ background:linear-gradient(145deg,#181a24,#13151e);
+ border:1px solid #ffffff16;
+ padding:7px 14px 7px 8px;
+ gap:10px;
+ transition:transform .18s ease,border-color .18s ease,box-shadow .18s ease,background .18s ease;
+}
+.theme-card[data-theme="culture"]{--tc:#ff6b9d}
+.theme-card[data-theme="sciences"]{--tc:#38e8ff}
+.theme-card[data-theme="histoire"]{--tc:#ffb84d}
+.theme-card[data-theme="tech"]{--tc:#6b93ff}
+.theme-card[data-theme="societe"]{--tc:#bdabff}
+.theme-card[data-theme="gaming"]{--tc:#d2fe50}
+.theme-card[data-theme="media"]{--tc:#ff7a59}
+.theme-card[data-theme="sport"]{--tc:#3ef0a5}
+.tc-ico{
+ width:28px;height:28px;border-radius:50%;
+ display:inline-flex;align-items:center;justify-content:center;flex:none;
+ background:color-mix(in srgb,var(--tc) 18%,transparent);
+ color:var(--tc);
+ font-style:normal;
+}
+.tc-ico svg{width:15px;height:15px;color:var(--tc)}
+.theme-card:hover{
+ border-color:var(--tc);
+ background:color-mix(in srgb,var(--tc) 11%,#161822);
+ box-shadow:0 6px 20px color-mix(in srgb,var(--tc) 22%,transparent);
+ transform:translateY(-2px);
+}
+.theme-card:hover b{color:#fff}
+
+/* Section Pop icon badges */
+.pop-sec h2,.showcase h2{display:inline-flex;align-items:center;gap:12px}
+.sec-ico{
+ width:34px;height:34px;border-radius:11px;flex:none;
+ display:inline-flex;align-items:center;justify-content:center;font-style:normal;
+ background:#d2fe5020;color:var(--accent);border:1px solid #d2fe5036;
+}
+.sec-ico svg{width:18px;height:18px}
+.sec-long .sec-ico{background:#38e8ff1e;color:#38e8ff;border-color:#38e8ff38}
+.sec-reviews .sec-ico{background:#ff6b9d1e;color:#ff6b9d;border-color:#ff6b9d38}
+.showcase h2 svg{
+ width:34px;height:34px;padding:7px;border-radius:11px;
+ background:#d2fe5020;border:1px solid #d2fe5036;
+}
+.showcase.talent h2 svg{background:#bdabff22;border-color:#bdabff3a}
+.showcase.established h2 svg{background:#ffd57822;border-color:#ffd5783a}
+
+/* Bento Video Cards */
+.thumb{border-radius:16px;border:1px solid #ffffff14;box-shadow:0 8px 24px #00000044}
+.grid article:hover .thumb{border-color:#ffffff2e;box-shadow:0 12px 30px #00000066,0 0 24px #d2fe5018}
+.thumb small{
+ background:#0c0d14cc;
+ backdrop-filter:blur(8px);
+ -webkit-backdrop-filter:blur(8px);
+ border:1px solid #ffffff1c;
+ border-radius:8px;
+ padding:3px 7px;
+ font-weight:750;
+}
+.grid article .row strong{
+ background:#ffd5781c;
+ color:#ffd578;
+ padding:2px 7px;
+ border-radius:8px;
+ font-size:12px;
+}
+
+/* Onboarding & Cards Bento */
+.onboard-bar{
+ border-radius:22px;
+ background:radial-gradient(circle at 90% 10%,#bdabff22,transparent 50%),radial-gradient(circle at 10% 90%,#d2fe5018,transparent 50%),linear-gradient(145deg,#191b27,#13141d);
+ border:1px solid #ffffff1a;
+}
+.review{border-radius:18px;border:1px solid #ffffff12;background:linear-gradient(160deg,#171924,#13141d)}
+.member-card{border-radius:18px;background:linear-gradient(160deg,#171924,#13141d);border:1px solid #ffffff14}
+.member-card:hover{border-color:#bdabff55;transform:translateY(-2px)}
+
+/* Mobile Floating Pill Bottom Bar & Compact Hero Switcher */
+@media(max-width:850px){
+ .logo{font-size:23px;white-space:nowrap;flex:none;margin-right:4px}
+ header .chip{white-space:nowrap;padding:0 10px;height:36px;font-size:12px}
+ .hero{border-radius:22px;padding-bottom:26px}
+ .slider{bottom:12px;left:18px;right:auto}
+ .dot{width:8px;height:8px;border-radius:8px;border:0;background:#ffffff66}
+ .dot img{display:none}
+ .dot.current{width:26px;height:8px;background:var(--accent);box-shadow:0 0 12px #d2fe5088}
+ .sec-ico,.showcase h2 svg{width:28px;height:28px;padding:5px;border-radius:9px}
+ #mnav{
+  left:12px;right:12px;bottom:10px;
+  border-radius:24px;
+  border:1px solid #ffffff1c;
+  background:#141621e6;
+  box-shadow:0 12px 34px #00000088;
+  padding-bottom:env(safe-area-inset-bottom);
+ }
 }

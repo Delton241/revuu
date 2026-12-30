@@ -82,7 +82,7 @@ function showcase(k,ranking){
 function themeStrip(){
  if(!themesList.length)return ''
  return '<section class="themes-section"><div class="theme-grid">'+
- themesList.filter(t=>t.count>0).map(t=>b('theme/'+t.id,icon(t.icon)+'<div><b>'+esc(t.label)+'</b><span>'+numberFR(t.count)+'</span></div>','theme-card')).join('')+
+ themesList.filter(t=>t.count>0).map(t=>'<button class="theme-card" data-act="theme/'+esc(t.id)+'" data-theme="'+esc(t.id)+'"><i class="tc-ico">'+icon(t.icon)+'</i><div><b>'+esc(t.label)+'</b><span>'+numberFR(t.count)+'</span></div></button>').join('')+
  '</div></section>'
 }
 function home(){
@@ -96,13 +96,13 @@ function home(){
  const friendsBlock=friendLogs.length?title('Vu récemment par tes abonnements',btn('feed/follow','arrow-up-right','Voir l’activité','link'))+reviews(friendLogs)+'</section>':''
  const longList=(discovery.longEvening&&discovery.longEvening.length?discovery.longEvening:vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id))).slice(0,5)
  const rwBanner=!isGuest()&&window.RevuuRewind?RevuuRewind.eventBanner(me,{icon,btn}):''
- return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
+ return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((hv,i)=>b('slide/'+i,'<img src="https://i.ytimg.com/vi/'+esc(hv.id)+'/mqdefault.jpg" alt="">',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1)+' : '+hv.title)).join('')+'</div></div>':'')+
  themeStrip()+rwBanner+onboard+myLater+friendsBlock+
- title('La sélection Revuu','<div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div>')+grid(from(picks.slice(0,5)))+'</section>'+
+ '<section class="pop-sec sec-picks"><div class="row"><h2><i class="sec-ico">'+icon('sparkles')+'</i>La sélection Revuu</h2><div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div></div>'+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
- title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(longList)+'</section>'+
+ '<section class="pop-sec sec-long"><div class="row"><h2><i class="sec-ico">'+icon('moon')+'</i>Pour une longue soirée</h2>'+chip('explore/long','Plus d’une heure',false)+'</div>'+grid(longList)+'</section>'+
  showcase('established',ranking)+
- title('Dernières critiques')+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
+ '<section class="pop-sec sec-reviews"><div class="row"><h2><i class="sec-ico">'+icon('message-circle')+'</i>Dernières critiques</h2></div>'+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
 }
 let requestNumber=0
 const exploreCache=new Map()
