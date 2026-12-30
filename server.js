@@ -86,7 +86,7 @@ async function sbUserFromReq(req,res){
  }
  return null
 }
-const AVATARS=['/avatars/beret.jpg','/avatars/popcorn.jpg','/avatars/gamer.jpg','/avatars/curious.jpg','/avatars/cool.jpg','/avatars/crown.jpg','/avatars/cine.jpg']
+const AVATARS=['/avatars/beret.jpg','/avatars/popcorn.jpg','/avatars/gamer.jpg','/avatars/curious.jpg','/avatars/cool.jpg','/avatars/crown.jpg','/avatars/cine.jpg','/avatars/chef.jpg','/avatars/pirate.jpg','/avatars/astro.jpg','/avatars/ninja.jpg']
 function makeProfile(id,name,email='',avatar=''){
  const pick=avatar||AVATARS[crypto.randomInt(AVATARS.length)]
  return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(pick),email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}

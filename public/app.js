@@ -34,7 +34,11 @@ const PRESET_AVATARS=[
  ['/avatars/curious.jpg','Curieux'],
  ['/avatars/cool.jpg','Cool'],
  ['/avatars/crown.jpg','Couronne'],
- ['/avatars/cine.jpg','Clap ciné']
+ ['/avatars/cine.jpg','Clap ciné'],
+ ['/avatars/chef.jpg','Chef cuistot'],
+ ['/avatars/pirate.jpg','Pirate'],
+ ['/avatars/astro.jpg','Astronaute'],
+ ['/avatars/ninja.jpg','Ninja']
 ]
 const avatarContent=p=>p?.avatar?'<img src="'+esc(p.avatar)+'" alt="">':esc((p?.name||'?').slice(0,1).toUpperCase())
 const avatar=p=>b('profile/'+p.id,avatarContent(p),'avatar',p.name)
