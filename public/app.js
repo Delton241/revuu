@@ -27,7 +27,8 @@ const img=(v,big=false)=>'<img src="'+thumb(v.id,big)+'" alt="" '+(big?'onerror=
 const title=(t,extra='')=>'<section><div class="row"><h2>'+esc(t)+'</h2>'+extra+'</div>'
 const empty=t=>'<p class="empty">'+esc(t)+'</p>'
 const plusTag=p=>p?.plus?'<span class="plus-tag" title="Membre Revuu+">REVUU+</span>':''
-const avatar=p=>b('profile/'+p.id,esc(p.name.slice(0,1).toUpperCase()),'avatar',p.name)
+const avatarContent=p=>p?.avatar?'<img src="'+esc(p.avatar)+'" alt="">':esc((p?.name||'?').slice(0,1).toUpperCase())
+const avatar=p=>b('profile/'+p.id,avatarContent(p),'avatar',p.name)
 const person=p=>avatar(p)+b('profile/'+p.id,esc(p.name))+plusTag(p)
 const chip=(a,l,on)=>b(a,esc(l),on?'chip active':'chip')
 const channel=v=>b('channel/'+v.channel,esc(v.channel),'muted')
@@ -372,7 +373,7 @@ function profile(p,tab=''){
  const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):allIds.map(V).filter(Boolean).reduce((s,v)=>s+mins(v),0)
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
  const followers=people.filter(u=>u.follow.includes(p.id)).length
- return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+esc(p.name.slice(0,1).toUpperCase())+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary'))+'</div></div></div>'+
+ return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary'))+'</div></div></div>'+
  '<div class="line wrap">'+Object.entries({'':'Favoris',seen:'Vues',later:'À voir',likes:'J’aime',logs:'Journal',lists:'Listes',stats:'Statistiques',follow:'Abonnements'}).map(([k,l])=>chip('profile/'+p.id+'/'+k,l,k===tab)).join('')+'</div>'+
  (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
 }
@@ -533,7 +534,34 @@ async function act(path){
  if(op==='pickpage')return suggest(Number(id))
  if(op==='reply'){if(requireAuth('Connecte-toi pour commenter.'))return;return form('reply','Commenter','<input type="hidden" name="key" value="'+id+'"><textarea required name="value" placeholder="Ton commentaire"></textarea>','Publier')}
  if(op==='create'){if(requireAuth('Connecte-toi pour créer une liste.'))return;return form('create','Nouvelle liste','<input type="hidden" name="video" value="'+(id||'')+'"><input name="value" required maxlength="80" placeholder="Nom de ta liste">')}
- if(op==='edit'){if(requireAuth())return;return form('edit','Mon profil','<input name="value" required maxlength="30" value="'+esc(me.name)+'"><textarea name="bio" maxlength="180" placeholder="Bio">'+esc(me.bio)+'</textarea>')}
+ if(op==='edit'){
+  if(requireAuth())return
+  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap"><label class="glass file-btn">'+icon('camera')+'Changer la photo<input type="file" id="avatar-file" accept="image/*" hidden></label>'+(me.avatar?btn('clear-avatar','trash-2','Retirer','chip'):'')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
+  $('#avatar-file').onchange=e=>{
+   const file=e.target.files?.[0]
+   if(!file)return
+   const reader=new FileReader()
+   reader.onload=()=>{
+    const im=new Image()
+    im.onload=()=>{
+     const s=Math.min(im.width,im.height),cv=document.createElement('canvas')
+     cv.width=160;cv.height=160
+     cv.getContext('2d').drawImage(im,(im.width-s)/2,(im.height-s)/2,s,s,0,0,160,160)
+     const url=cv.toDataURL('image/jpeg',0.82)
+     $('#avatar-val').value=url
+     $('#avatar-prev').innerHTML='<img src="'+url+'" alt="">'
+    }
+    im.src=reader.result
+   }
+   reader.readAsDataURL(file)
+  }
+  return
+ }
+ if(op==='clear-avatar'){
+  if($('#avatar-val'))$('#avatar-val').value=''
+  if($('#avatar-prev'))$('#avatar-prev').textContent=(me.name||'?').slice(0,1).toUpperCase()
+  return
+ }
  if(['later','seen','likes','fav','channels','follow','heart'].includes(op)){
  if(requireAuth())return
  if(op==='fav'&&me.fav.length>=4&&!me.fav.includes(id))return notify('Retire d’abord un de tes quatre favoris.')
@@ -657,7 +685,7 @@ async function submit(f){
   return notify(r.added?'Suggestion enregistrée pour examen.':'Cette chaîne a déjà été proposée.')
  }
  let key=uid(),time=Date.now()
- if(f.id==='edit'){me.name=value;me.bio=d.bio}
+ if(f.id==='edit'){me.name=value;me.bio=d.bio;me.avatar=d.avatar||''}
  if(f.id==='log'){
  let prev=me.logs.find(l=>l.key===d.key)
  me.logs=[{key:d.key||key,time:prev?.time||time,id:d.video,date:d.date,value,tags:d.tags,rating:stars,spoiler:!!d.spoiler},...me.logs.filter(l=>l!==prev)]
