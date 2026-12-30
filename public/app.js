@@ -510,9 +510,40 @@ function profile(p,tab=''){
  const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
  const followers=people.filter(u=>u.follow.includes(p.id)).length
  const aff=!own&&!isGuest()?affinityBetween(me,p):null
- return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+(aff?'<span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil'))+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+'</div></div></div>'+
- '<div class="line wrap">'+Object.entries({'':'Favoris',seen:'Vues',later:'À voir',likes:'J’aime',logs:'Journal',lists:'Listes',stats:'Statistiques',follow:'Abonnements'}).map(([k,l])=>chip('profile/'+p.id+'/'+k,l,k===tab)).join('')+'</div>'+
- (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):(!tab&&p.fav.length?'<div class="row" style="margin-top:8px"><h3>Top 4 favoris</h3>'+btn('share-top4/'+p.id,'image','Partager en image (PNG)','chip')+'</div>':'')+grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
+ const actions=own
+  ?btn('edit','pencil','Modifier','glass')+btn('rewind/'+p.id+'/month/0','sparkles','Rewind','chip')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+(authInfo.enabled&&authInfo.email?btn('logout','log-out','','square','Déconnexion'):'')
+  :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
+ const tabs=[
+  ['','Favoris',p.fav.length],
+  ['logs','Journal',logs.length],
+  ['seen','Vues',p.seen.length],
+  ['later','À voir',p.later.length],
+  ['likes','J’aime',p.likes.length],
+  ['lists','Listes',p.lists.length],
+  ['stats','Stats',0],
+  ['follow','Suivis',p.follow.length+p.channels.length]
+ ]
+ let favBlock=''
+ if(!tab){
+  const favVids=from(p.fav).slice(0,4)
+  const slots=favVids.map(card)
+  if(own&&slots.length<4){
+   for(let i=slots.length;i<4;i++)slots.push(b('explore','<span>'+icon('plus')+'<b>Ajouter un favori</b></span>','fav-slot','Explorer pour épingler'))
+  }
+  favBlock='<div class="row" style="margin:18px 0 12px"><h3>Top 4 favoris</h3>'+(favVids.length?btn('share-top4/'+p.id,'image','Partager (PNG)','chip'):'')+'</div>'+
+   (slots.length?'<div class="grid fav-grid">'+slots.join('')+'</div>':empty('Aucun favori épinglé pour le moment.'))+
+   title('Activité récente')+(logs.length?reviews(logs.slice(0,5)):(own?'<div class="empty-cta"><p>Ton journal est encore vide.</p><div class="line wrap">'+btn('quickrate','zap','Notation rapide','primary')+btn('explore','compass','Explorer','glass')+'</div></div>':empty('Aucune entrée pour le moment.')))
+ }
+ const content=tab==='logs'?reviews(logs)
+  :tab==='lists'?lists(flat('lists').filter(l=>l.user===p))
+  :tab==='follow'?(p.follow.length||p.channels.length?'<div class="line wrap">'+p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' ')+'</div>':empty('Aucun abonnement pour le moment.'))
+  :tab==='stats'?statsView(p,logs,ratings)
+  :tab?grid(from(p[tab]||[]))
+  :favBlock
+ return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ '<div class="profile-kpis"><div><b>'+numberFR(p.seen.length)+'</b><span>Vues</span></div><div><b>'+numberFR(p.logs.length)+'</b><span>Journal</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(followers))+'</b><span>'+(avg?'Moyenne':'Abonné'+(followers>1?'s':''))+'</span></div></div></div>'+
+ '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
+ content+'</section>'
 }
 
 const credit='<footer><div>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</div><div class="legal-links">'+b('legal/mentions','Mentions légales')+b('legal/privacy','Confidentialité')+b('legal/cgu','CGU')+b('quickrate','Notation rapide')+'</div></footer>'
