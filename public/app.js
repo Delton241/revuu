@@ -94,11 +94,12 @@ function home(){
  const myLater=!isGuest()&&me.later.length?title('Ta liste À voir',btn('profile/'+me.id+'/later','arrow-up-right','Tout voir ('+me.later.length+')','link'))+grid(from(me.later.slice(0,5)))+'</section>':''
  const friendLogs=!isGuest()?flat('logs').filter(l=>l.user!==me&&(me.follow.includes(l.user.id)||me.channels.includes(V(l.id)?.channel))).slice(0,4):[]
  const friendsBlock=friendLogs.length?title('Vu récemment par tes abonnements',btn('feed/follow','arrow-up-right','Voir l’activité','link'))+reviews(friendLogs)+'</section>':''
+ const longList=(discovery.longEvening&&discovery.longEvening.length?discovery.longEvening:vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id))).slice(0,5)
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((_,i)=>b('slide/'+i,'',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>':'')+
  themeStrip()+onboard+myLater+friendsBlock+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
- title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id)).slice(0,5))+'</section>'+
+ title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(longList)+'</section>'+
  showcase('established',ranking)+
  title('Dernières critiques')+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
 }

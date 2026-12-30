@@ -239,4 +239,8 @@ const sample=name=>{
  const cid=cidByName.get(name)
  return cid===undefined?[]:recent.all(cid).map(hydrate)
 }
-module.exports={find,search,sample,channelStats,indexedChannels}
+const longPool=isNorm
+ ?lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
+ :lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
+const sampleLong=()=>longPool.all().map(hydrate)
+module.exports={find,search,sample,sampleLong,channelStats,indexedChannels}

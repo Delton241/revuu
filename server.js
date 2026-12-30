@@ -293,7 +293,7 @@ app.get('/api/state',async(req,res)=>{
   for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)])ids.add(id)
  }
  const videos=[...ids].map(library.find).filter(Boolean)
- const discovery=spotlight.selection(library.sample)
+ const discovery=spotlight.selection(library.sample,library.sampleLong)
  if(!cachedThemes||Date.now()-cachedThemesAt>300000){cachedThemes=channelsMeta.summary(library.indexedChannels());cachedThemesAt=Date.now()}
  const themes=cachedThemes
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
