@@ -832,7 +832,7 @@ function openQuickRate(reset=false){
  if(!v)return modal('<h2>Notation rapide terminée !</h2><p>Tu as parcouru toute la sélection ('+quickDone+' vidéo'+(quickDone>1?'s':'')+' enregistrée'+(quickDone>1?'s':'')+').</p><div class="line">'+btn('profile/'+me.id+'/stats','bar-chart-3','Voir mes stats','primary')+btn('explore','search','Explorer le catalogue','glass')+'</div>')
  const starBtns=Array.from({length:10},(_,i)=>{
   const r=(i+1)/2
-  return b('qrate/rate/'+id+'_'+r,'★ '+r)
+  return b('qrate/rate/'+id+':'+r,'★ '+r)
  }).join('')
  modal('<div class="qr-card"><div class="row"><h2>Qu’as-tu pensé de cette vidéo ?</h2><span class="qr-progress">'+(quickDone?quickDone+' enregistrée'+(quickDone>1?'s':''):'1 clic pour noter')+'</span></div>'+
  '<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div>'+
@@ -842,7 +842,7 @@ function openQuickRate(reset=false){
 }
 async function handleQuickRate(action,payload){
  if(action==='skip'){quickQueue.shift();return openQuickRate(false)}
- const [vid,rateStr]=payload.split('_')
+ const [vid,rateStr]=payload.split(':')
  if(action==='rate'){
   const rating=Number(rateStr)
   me.logs=[{key:uid(),time:Date.now(),id:vid,date:today(),value:'',tags:'',rating,spoiler:false},...me.logs]

@@ -313,7 +313,8 @@ app.post('/api/save',async(req,res)=>{
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
  const isPreset=!u.avatar||/^\/avatars\/[a-z0-9_-]+\.jpg$/.test(u.avatar)
  const isCustom=typeof u.avatar==='string'&&u.avatar.length<=60000&&/^(https:\/\/|data:image\/(jpeg|png|webp);base64,)/.test(u.avatar)
- if(u.avatar!==undefined&&!isPreset&&!(isCustom&&(!CLOUD||req.user.plus)))return res.status(403).send('Photo personnalisée réservée à Revuu+')
+ const unchangedAvatar=u.avatar===req.user.avatar
+ if(u.avatar!==undefined&&!isPreset&&!unchangedAvatar&&!(isCustom&&(!CLOUD||req.user.plus)))return res.status(403).send('Photo personnalisée réservée à Revuu+')
  if(req.user.email)u.email=req.user.email
  if(u.logs.some(l=>!l||typeof l!=='object'||!l.id)||u.lists.some(l=>!Array.isArray(l?.ids)))return res.sendStatus(400)
  const referenced=new Set([...u.seen,...u.later,...u.likes,...u.fav,...u.logs.map(l=>l.id),...u.lists.flatMap(l=>l.ids)])
