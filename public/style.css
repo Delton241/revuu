@@ -470,6 +470,15 @@ body.rewind-mode main{width:100%;max-width:none;padding:0;margin:0}
 
 .rw-split-bar{height:40px;border-radius:14px;background:#ffffff12;overflow:hidden;margin:18px 0;border:1px solid #ffffff18}
 .rw-split-bar>div{height:100%;background:linear-gradient(90deg,#4ef0a8,#52e5ff);color:#0b1411;display:flex;align-items:center;padding:0 14px;font-size:12px;font-weight:850;white-space:nowrap}
+.rw-fmt-bar{display:flex;height:14px;border-radius:8px;overflow:hidden;gap:3px;background:#ffffff10;margin:16px 0 12px}
+.rw-fmt-bar i{display:block;height:100%;border-radius:4px}
+.rw-fmt-bar .f-short,.rw-fmt-legend .f-short{background:#52e5ff}
+.rw-fmt-bar .f-med,.rw-fmt-legend .f-med{background:#4ef0a8}
+.rw-fmt-bar .f-long,.rw-fmt-legend .f-long{background:#d2fe50}
+.rw-fmt-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 18px;font-size:13px;color:#cfd1dc}
+.rw-fmt-legend span{display:inline-flex;align-items:center;gap:7px}
+.rw-fmt-legend b{display:inline-block;width:10px;height:10px;border-radius:3px}
+.rw-fmt-legend strong{color:#fff}
 
 .rw-theme-bars{display:flex;flex-direction:column;gap:12px;margin-top:22px}
 .rw-theme-head{display:flex;justify-content:space-between;font-size:14px;margin-bottom:6px}

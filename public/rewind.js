@@ -136,11 +136,12 @@ window.RevuuRewind=(function(){
 
   const creators=new Map(),themes=new Map(),byDay=new Map()
   const byMonth=Array(12).fill(0)
-  let discoveryCount=0
+  let fmtShort=0,fmtMed=0,fmtLong=0
 
   for(const {l,v} of vidsList){
    const c=creators.get(v.channel)||{name:v.channel,channelId:v.channelId||'',count:0,mins:0}
-   c.count++;c.mins+=mins(v);if(!c.channelId&&v.channelId)c.channelId=v.channelId
+   const vm=mins(v)
+   c.count++;c.mins+=vm;if(!c.channelId&&v.channelId)c.channelId=v.channelId
    creators.set(v.channel,c)
    for(const t of v.themes||[]){
     const th=themes.get(t)||{id:t,label:themeLabel(t),count:0}
@@ -150,8 +151,7 @@ window.RevuuRewind=(function(){
    if(dKey)byDay.set(dKey,(byDay.get(dKey)||0)+1)
    const mIdx=Number((l.date||'').slice(5,7))-1
    if(mIdx>=0&&mIdx<12)byMonth[mIdx]++
-   const tier=tierOf?tierOf(v):''
-   if(tier==='rising'||tier==='talent')discoveryCount++
+   if(vm>=45)fmtLong++;else if(vm>=15)fmtMed++;else fmtShort++
   }
 
   const topCreators=[...creators.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins).slice(0,5)
@@ -161,7 +161,13 @@ window.RevuuRewind=(function(){
   const peakDayEntry=[...byDay.entries()].sort((a,b)=>b[1]-a[1])[0]||null
   const peakMonthIdx=byMonth.reduce((best,n,i)=>n>byMonth[best]?i:best,0)
   const peakMonthCount=byMonth[peakMonthIdx]||0
-  const discoveryPct=vidsList.length?Math.round(discoveryCount*100/vidsList.length):0
+  const nTot=vidsList.length||1
+  const fmt={
+   short:Math.round(fmtShort*100/nTot),
+   med:Math.round(fmtMed*100/nTot),
+   long:Math.round(fmtLong*100/nTot),
+   shortN:fmtShort,medN:fmtMed,longN:fmtLong
+  }
 
   const data={
    p,mode,shift,isYear:mode==='year',key:per.key,label:per.label,
@@ -173,7 +179,7 @@ window.RevuuRewind=(function(){
    longest,activeDays:byDay.size,
    peakDay:peakDayEntry?{date:peakDayEntry[0],count:peakDayEntry[1]}:null,
    byMonth,peakMonth:{idx:peakMonthIdx,name:MONTHS_FR[peakMonthIdx],count:peakMonthCount},
-   discoveryCount,discoveryPct
+   fmt
   }
   data.critic=criticProfile(avg,ratings.length,reviews.length)
   data.archetype=computeArchetype(data)
@@ -247,16 +253,29 @@ window.RevuuRewind=(function(){
    })
   }
 
-  // 4. DECOUVERTES & TALENTS (ANNUEL ONLY)
+  // 4. TES FORMATS & ENDURANCE (ANNUEL ONLY)
   if(r.isYear){
-   const discRoast=r.discoveryPct>=40?'Vrai défricheur : tu repères les pépites avant tout le monde.':r.discoveryPct>=15?'Bon équilibre entre valeurs sûres et belles découvertes.':'Team valeurs sûres : tu sais exactement ce que tu aimes.'
+   const fmtRoast=r.fmt.long>=35
+    ?'Anti-Shorts officiel. Si une vidéo fait moins de 40 minutes, tu te demandes si ça vaut le coup de t’asseoir.'
+    :r.fmt.short>=50
+    ?'Mode rafale : tu enchaînes les formats courts plus vite que ton ombre.'
+    :'Équilibre parfait entre vidéos du midi et gros documentaires de minuit.'
    slides.push({
     theme:'emerald',
     html:'<div class="rw-slide-inner">'+
-     '<span class="rw-kicker">RADAR À CRÉATEURS</span>'+
-     '<div class="rw-stat-hero"><strong>'+numberFR(r.creatorsCount)+'</strong><span>chaîne'+(r.creatorsCount>1?'s':'')+' explorée'+(r.creatorsCount>1?'s':'')+'</span></div>'+
-     '<div class="rw-split-bar"><div style="width:'+Math.max(8,r.discoveryPct)+'%"><span>Pépites & Talents · '+r.discoveryPct+'%</span></div></div>'+
-     '<p class="rw-punch">'+esc(discRoast)+'</p>'+
+     '<span class="rw-kicker">TES HABITUDES DE FORMAT</span>'+
+     '<div class="rw-stat-hero"><strong>'+numberFR(r.creatorsCount)+'</strong><span>chaîne'+(r.creatorsCount>1?'s':'')+' · moy. '+r.avgMins+' min / vidéo</span></div>'+
+     '<div class="rw-fmt-bar">'+
+      (r.fmt.short?'<i class="f-short" style="width:'+r.fmt.short+'%"></i>':'')+
+      (r.fmt.med?'<i class="f-med" style="width:'+r.fmt.med+'%"></i>':'')+
+      (r.fmt.long?'<i class="f-long" style="width:'+r.fmt.long+'%"></i>':'')+
+     '</div>'+
+     '<div class="rw-fmt-legend">'+
+      '<span><b class="f-short"></b> Express (&lt;15m) · <strong>'+r.fmt.short+'%</strong></span>'+
+      '<span><b class="f-med"></b> Pause repas (15–45m) · <strong>'+r.fmt.med+'%</strong></span>'+
+      '<span><b class="f-long"></b> Longue soirée (45m+) · <strong>'+r.fmt.long+'%</strong></span>'+
+     '</div>'+
+     '<p class="rw-punch">'+esc(fmtRoast)+'</p>'+
      '</div>'
    })
   }
