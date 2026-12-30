@@ -79,6 +79,54 @@ function showcase(k,ranking){
  return card(v).replace('<article>','<article>'+rank).replace('</article>',meta+'</article>')
  }).join('')+'</div></section>'
 }
+function weeklyTopSection(){
+ const cutoff=Date.now()-7*86400000
+ const weekMap=new Map(),allMap=new Map()
+ for(const p of people){
+  const seenWeek=new Set(),seenAll=new Set()
+  for(const l of p.logs||[]){
+   const v=V(l.id);if(!v)continue
+   const t=l.time||(l.date?Date.parse(l.date+'T12:00:00'):0)
+   if(!seenAll.has(l.id)){
+    seenAll.add(l.id)
+    const a=allMap.get(l.id)||{video:v,count:0,sum:0,n:0}
+    a.count++;if(l.rating){a.sum+=l.rating;a.n++}
+    allMap.set(l.id,a)
+   }
+   if(t>=cutoff&&!seenWeek.has(l.id)){
+    seenWeek.add(l.id)
+    const w=weekMap.get(l.id)||{video:v,count:0,sum:0,n:0}
+    w.count++;if(l.rating){w.sum+=l.rating;w.n++}
+    weekMap.set(l.id,w)
+   }
+  }
+ }
+ const sortFn=(a,b)=>b.count-a.count||(b.n?b.sum/b.n:0)-(a.n?a.sum/a.n:0)
+ const weekList=[...weekMap.values()].sort(sortFn)
+ const chosen=[...weekList.slice(0,5)]
+ const used=new Set(chosen.map(x=>x.video.id))
+ if(chosen.length<5){
+  for(const x of [...allMap.values()].sort(sortFn)){
+   if(chosen.length>=5)break
+   if(!used.has(x.video.id)){used.add(x.video.id);chosen.push({...x,fallback:true})}
+  }
+ }
+ if(chosen.length<5){
+  for(const v of from(picks)){
+   if(chosen.length>=5)break
+   if(!used.has(v.id)){used.add(v.id);chosen.push({video:v,count:0,fallback:true})}
+  }
+ }
+ if(!chosen.length)return ''
+ const sub=weekList.length?'Classement en direct sur les 7 derniers jours':'Les vidéos les plus suivies par la communauté'
+ return '<section class="showcase weekly"><div class="row"><div><h2>'+icon('flame')+'Les plus loggées cette semaine</h2><p>'+sub+'</p></div>'+btn('explore','arrow-up-right','Voir le classement','link')+'</div><div class="grid">'+
+  chosen.map(({video:v,count,fallback},i)=>{
+   const meta=count&&!fallback?'<div class="creator-meta">'+count+' entrée'+(count>1?'s':'')+' cette semaine</div>':(count?'<div class="creator-meta">'+count+' entrée'+(count>1?'s':'')+' au total</div>':'')
+   const rank=count?'<b class="place">'+(i+1)+'</b>':''
+   return card(v).replace('<article>','<article>'+rank).replace('</article>',meta+'</article>')
+  }).join('')+
+ '</div></section>'
+}
 function themeStrip(){
  if(!themesList.length)return ''
  return '<section class="themes-section"><div class="theme-grid">'+
@@ -101,7 +149,7 @@ function home(){
  '<section class="pop-sec sec-picks"><div class="row"><h2><i class="sec-ico">'+icon('sparkles')+'</i>La sélection Revuu</h2><div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div></div>'+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
  '<section class="pop-sec sec-long"><div class="row"><h2><i class="sec-ico">'+icon('moon')+'</i>Pour une longue soirée</h2>'+chip('explore/long','Plus d’une heure',false)+'</div>'+grid(longList)+'</section>'+
- showcase('established',ranking)+
+ weeklyTopSection()+
  '<section class="pop-sec sec-reviews"><div class="row"><h2><i class="sec-ico">'+icon('message-circle')+'</i>Dernières critiques</h2></div>'+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
 }
 let requestNumber=0
