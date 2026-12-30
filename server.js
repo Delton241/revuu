@@ -99,9 +99,14 @@ app.use('/api',async(req,res,next)=>{
 })
 db.exec("CREATE TABLE IF NOT EXISTS proposals(handle TEXT PRIMARY KEY, created INTEGER NOT NULL, state TEXT DEFAULT 'pending')")
 db.exec("CREATE TABLE IF NOT EXISTS reports(id INTEGER PRIMARY KEY AUTOINCREMENT, reporter TEXT, target_type TEXT NOT NULL, target_key TEXT NOT NULL, reason TEXT, created INTEGER NOT NULL)")
-app.post('/api/proposals',(req,res)=>{
+app.post('/api/proposals',async(req,res)=>{
+ if(CLOUD&&!req.sb)return res.status(401).json({error:'Connexion requise'})
  const handle=String(req.body?.handle||'').trim().normalize('NFC').replace(/^@/,'').toLowerCase()
  if(!/^[\p{L}\p{N}][\p{L}\p{N}_.-]{1,39}$/u.test(handle)||/^(youtube\.com|youtu\.be|www\.)/.test(handle))return res.sendStatus(400)
+ if(CLOUD){
+  const r=await sbRest('/proposals',{method:'POST',jwt:req.sb.jwt,body:{handle,proposed_by:req.sb.user.id,state:'pending'}})
+  return res.json({added:r.ok})
+ }
  const added=db.prepare('INSERT OR IGNORE INTO proposals(handle,created) VALUES(?,?)').run(handle,Date.now()).changes
  res.json({added:!!added})
 })
@@ -191,7 +196,7 @@ app.post('/api/report',async(req,res)=>{
 })
 app.get('/api/state',async(req,res)=>{
  const people=CLOUD?await cloudPeople():rows('profiles')
- if(CLOUD&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
+ if(CLOUD&&req.sb&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
  const ids=new Set(catalog.slice(0,120).map(v=>v.id))
  for(const p of people){
   for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)])ids.add(id)
@@ -200,7 +205,7 @@ app.get('/api/state',async(req,res)=>{
  const discovery=spotlight.selection(library.sample)
  const themes=channelsMeta.summary(library.indexedChannels())
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
- res.json({id:req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
+ res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
 })
 app.get('/api/search',async(req,res)=>{
  spotlight.load()

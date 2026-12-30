@@ -1,5 +1,13 @@
 const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
-let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,email:''}
+let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,cloud:false,email:''}
+const guestProfile=()=>({id:'',name:'',bio:'',seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]})
+const isGuest=()=>Boolean(authInfo.cloud&&!authInfo.email)
+function requireAuth(msg='Connecte-toi ou crée un compte gratuit pour noter, journaliser et créer des listes.'){
+ if(!isGuest())return false
+ act('auth/signup')
+ notify(msg)
+ return true
+}
 const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
 const icon=n=>'<i data-lucide="'+n+'"></i>', icons=()=>lucide.createIcons()
 const b=(act,label,cls='',title='')=>'<button class="'+cls+'" data-act="'+esc(act)+'" title="'+esc(title)+'">'+label+'</button>'
@@ -65,7 +73,7 @@ function themeStrip(){
 function home(){
  const ranking=monthly(people,V)
  let v=V(features[hero])
- const onboard=me.seen.length<5?'<div class="onboard-bar"><div><b>Qu’as-tu pensé de ces vidéos ?</b><span>Note quelques vidéos cultes en 1 clic pour lancer ton profil et tes stats.</span></div>'+btn('quickrate','zap','Notation rapide','primary')+'</div>':''
+ const onboard=!isGuest()&&me.seen.length<5?'<div class="onboard-bar"><div><b>Qu’as-tu pensé de ces vidéos ?</b><span>Note quelques vidéos cultes en 1 clic pour lancer ton profil et tes stats.</span></div>'+btn('quickrate','zap','Notation rapide','primary')+'</div>':(isGuest()?'<div class="onboard-bar"><div><b>Rejoins la bêta Revuu</b><span>Crée un compte gratuit pour noter tes vidéos, tenir ton journal et générer ton Rewind.</span></div>'+btn('auth/signup','user-plus','Créer un compte','primary')+'</div>':'')
  return '<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+features.map((_,i)=>b('slide/'+i,'',hero===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'+
  onboard+
  title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
@@ -121,7 +129,7 @@ async function explore(c,request){
  (!c&&channels.length?'<details class="directory" '+(term&&channels.length<=8?'open':'')+'><summary>Parcourir les chaînes</summary><input type="search" aria-label="Filtrer les chaînes" placeholder="Filtrer les chaînes par nom"><output></output><div></div></details>':'')+
  (q?people.filter(p=>norm(p.name).includes(norm(q))).map(p=>'<p>'+person(p)+'</p>').join(''):'')+grid(a)+'<div class="line">'+(limit>24?btn('prev','arrow-left','Précédent','glass'):'')+
  (total>24?'<form id=jump>Page <input name=page type=number min=1 max='+Math.ceil(total/24)+' value='+limit/24+' required> sur '+Math.ceil(total/24)+' <button>Aller</button></form>':'')+
- (total>limit?btn('more','arrow-right','Suivant','glass'):'')+'</div>'+(!c?'<div class="line wrap">'+btn('propose','message-square-plus','Suggérer une chaîne','chip')+btn('moderation','shield-check','Modération'+(pendingProposals?' ('+pendingProposals+')':''),'chip')+'</div>':'')+'</section>'+credit
+ (total>limit?btn('more','arrow-right','Suivant','glass'):'')+'</div>'+(!c?'<div class="line wrap">'+btn('propose','message-square-plus','Suggérer une chaîne','chip')+(!authInfo.cloud?btn('moderation','shield-check','Modération'+(pendingProposals?' ('+pendingProposals+')':''),'chip'):'')+'</div>':'')+'</section>'+credit
  const dir=$('.directory')
  if(dir){
   const field=dir.querySelector('input'),list=dir.querySelector('div'),status=dir.querySelector('output')
@@ -372,12 +380,15 @@ function render(){
  const request=++requestNumber
  let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
  if(page==='channel')id=route.slice(8)
- $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre…" name="query" value="'+esc(q)+'"></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+avatar(me)+'</div>'
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre…" name="query" value="'+esc(q)+'"></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+(!isGuest()?avatar(me):'')+'</div>'
  if(page==='explore'||page==='channel'){
  main.innerHTML=empty('Recherche en cours…')
  explore(page==='channel'?id:'',request).catch(()=>{if(request===requestNumber)main.innerHTML=empty('Recherche indisponible. Actualise la page.')})
  }
- else if(page==='profile')main.innerHTML=profile(P(id)||me,tab)
+ else if(page==='profile'){
+  const target=id?P(id):(isGuest()?null:me)
+  main.innerHTML=target?profile(target,tab):'<section class="onboard-bar"><div><b>Connexion requise</b><span>Connecte-toi ou crée un compte gratuit pour accéder à ton profil, ton journal et tes statistiques.</span></div><div class="line">'+btn('auth/login','log-in','Se connecter','glass')+btn('auth/signup','user-plus','Créer un compte','primary')+'</div></section>'
+ }
  else if(page==='lists')main.innerHTML=title('Listes',btn('create','plus','Créer une liste','primary'))+lists(flat('lists'))+'</section>'
  else if(page==='list'){
  let l=flat('lists').find(x=>x.key===id)
@@ -439,7 +450,7 @@ async function act(path){
  if(op==='explain')return modal('<h2>Comment les chaînes sont choisies</h2><p>Le classement compte les vidéos journalisées sur Revuu ces 30 derniers jours. Revoir la même vidéo plusieurs fois ne compte qu’une fois par membre.</p><p>Une chaîne entre au classement dès que trois membres différents ont enregistré au moins une de ses vidéos. Sa vidéo la plus journalisée la représente.</p><p>En attendant, Découverte présente une sélection quotidienne de chaînes indépendantes. La flèche permet de découvrir les suivantes.</p><p>Les seuils utilisent les derniers relevés disponibles. Les compteurs peuvent être arrondis ou avoir évolué. Les chaînes sans relevé restent dans Explorer.</p>')
  if(op==='close')return dlg.close()
  if(op==='video'&&v)return video(v)
- if(op==='log')return log(v,key)
+ if(op==='log'){if(requireAuth('Connecte-toi pour noter ou écrire une critique.'))return;return log(v,key)}
  if(op==='rate'){stars=stars===+id?0:+id;return rate()}
  if(op==='slide'){hero=+id;return render()}
  if(op==='order'){sort=sort==='old'?'':'old';limit=24;return render()}
@@ -460,9 +471,9 @@ async function act(path){
   }
   return modal(pages[id]||pages.mentions)
  }
- if(op==='report')return form('report','Signaler un contenu','<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'"><textarea name="reason" required maxlength="500" placeholder="Pourquoi signales-tu ce contenu ? (spam, insultes, spoiler non masqué…)"></textarea>','Envoyer le signalement')
- if(op==='quickrate')return openQuickRate(true)
- if(op==='qrate')return handleQuickRate(id,key)
+ if(op==='report'){if(requireAuth('Connecte-toi pour signaler un contenu.'))return;return form('report','Signaler un contenu','<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'"><textarea name="reason" required maxlength="500" placeholder="Pourquoi signales-tu ce contenu ? (spam, insultes, spoiler non masqué…)"></textarea>','Envoyer le signalement')}
+ if(op==='quickrate'){if(requireAuth('Connecte-toi pour utiliser la notation rapide.'))return;return openQuickRate(true)}
+ if(op==='qrate'){if(requireAuth())return;return handleQuickRate(id,key)}
  if(op==='logout'){
   await post('auth/logout',{})
   await init()
@@ -470,12 +481,14 @@ async function act(path){
  }
  if(op==='plusinfo')return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong>) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel</strong> : ton récap visuel de chaque mois et de chaque année (top créateurs, temps regardé, thème phare, coups de cœur), prêt à partager.</li><li><strong>Badge Revuu+</strong> : un tag premium discret sur ton profil et à côté de tes critiques.</li></ul>')
  if(op==='export'){
+  if(requireAuth())return
   const blob=new Blob([JSON.stringify(me,null,2)],{type:'application/json'})
   const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'revuu-journal-'+today()+'.json'})
   a.click();URL.revokeObjectURL(a.href)
   return notify('Journal exporté en JSON.')
  }
  if(op==='toggleplus'){
+  if(requireAuth())return
   me.plus=!me.plus
   await save()
   if(dlg.open&&lastRewind)openRewind(lastRewind.p.id,lastRewind.mode,lastRewind.shift)
@@ -498,14 +511,15 @@ async function act(path){
   return render()
  }
  if(op==='more'||op==='prev'){limit=Math.max(24,limit+(op==='more'?24:-24));scrollTo(0,0);return render()}
- if(op==='choose')return choose(id)
- if(op==='propose')return form('propose','Suggérer une chaîne','<p>Indique son identifiant YouTube. La suggestion sera examinée avant toute inclusion au catalogue.</p><input name="value" maxlength="41" placeholder="@nomdelachaine" required>','Proposer')
- if(op==='pick')return picker()
+ if(op==='choose'){if(requireAuth('Connecte-toi pour ajouter des vidéos à une liste.'))return;return choose(id)}
+ if(op==='propose'){if(requireAuth('Connecte-toi pour suggérer une chaîne.'))return;return form('propose','Suggérer une chaîne','<p>Indique son identifiant YouTube. La suggestion sera examinée avant toute inclusion au catalogue.</p><input name="value" maxlength="41" placeholder="@nomdelachaine" required>','Proposer')}
+ if(op==='pick'){if(requireAuth('Connecte-toi pour journaliser une vidéo.'))return;return picker()}
  if(op==='pickpage')return suggest(Number(id))
- if(op==='reply')return form('reply','Commenter','<input type="hidden" name="key" value="'+id+'"><textarea required name="value" placeholder="Ton commentaire"></textarea>','Publier')
- if(op==='create')return form('create','Nouvelle liste','<input type="hidden" name="video" value="'+(id||'')+'"><input name="value" required maxlength="80" placeholder="Nom de ta liste">')
- if(op==='edit')return form('edit','Mon profil','<input name="value" required maxlength="30" value="'+esc(me.name)+'"><textarea name="bio" maxlength="180" placeholder="Bio">'+esc(me.bio)+'</textarea>')
+ if(op==='reply'){if(requireAuth('Connecte-toi pour commenter.'))return;return form('reply','Commenter','<input type="hidden" name="key" value="'+id+'"><textarea required name="value" placeholder="Ton commentaire"></textarea>','Publier')}
+ if(op==='create'){if(requireAuth('Connecte-toi pour créer une liste.'))return;return form('create','Nouvelle liste','<input type="hidden" name="video" value="'+(id||'')+'"><input name="value" required maxlength="80" placeholder="Nom de ta liste">')}
+ if(op==='edit'){if(requireAuth())return;return form('edit','Mon profil','<input name="value" required maxlength="30" value="'+esc(me.name)+'"><textarea name="bio" maxlength="180" placeholder="Bio">'+esc(me.bio)+'</textarea>')}
  if(['later','seen','likes','fav','channels','follow','heart'].includes(op)){
+ if(requireAuth())return
  if(op==='fav'&&me.fav.length>=4&&!me.fav.includes(id))return notify('Retire d’abord un de tes quatre favoris.')
  toggle(me[op==='heart'?'hearts':op],id)
  if(op==='seen'&&me.seen.includes(id))me.later=me.later.filter(x=>x!==id)
@@ -661,7 +675,7 @@ async function init(){
  Object.values(discovery).flat().forEach(addIndex)
  vids=s.videos
  vids.forEach(addIndex)
- people=s.people;me=P(s.id)
+ people=s.people;me=P(s.id)||guestProfile()
  me.channels=me.channels.map(n=>n==='Le Grand JD'?'LE GRAND JD':n)
  render()
 }
