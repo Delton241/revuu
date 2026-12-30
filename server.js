@@ -1,0 +1,210 @@
+const express=require('express'),app=express(),crypto=require('node:crypto'),zlib=require('node:zlib')
+try{process.loadEnvFile?.()}catch{}
+const SB_URL=(process.env.SUPABASE_URL||'').replace(/\/$/,'')
+const SB_KEY=process.env.SUPABASE_PUBLISHABLE_KEY||process.env.SUPABASE_ANON_KEY||''
+const SB_ON=Boolean(SB_URL&&SB_KEY)
+const CLOUD=SB_ON&&process.env.CLOUD_PERSIST==='1'
+app.set('trust proxy',1)
+const db=new (require('node:sqlite').DatabaseSync)(process.env.DB||'revuu.db')
+db.exec('CREATE TABLE IF NOT EXISTS profiles(token TEXT PRIMARY KEY,data TEXT)')
+const rows=t=>db.prepare('SELECT data FROM '+t+' ORDER BY rowid DESC').all().map(r=>JSON.parse(r.data))
+const library=require('./library'),spotlight=require('./spotlight'),channelsMeta=require('./channels')
+const catalog=require('./public/catalog.json')
+const token=()=>crypto.randomBytes(24).toString('hex')
+app.use(express.json({limit:'2mb'}))
+app.use((req,res,next)=>{
+ if(!/\bgzip\b/.test(req.headers['accept-encoding']||''))return next()
+ const send=res.send.bind(res)
+ res.send=body=>{
+  if(body&&typeof body==='string'&&body.length>1024&&!res.getHeader('Content-Encoding')){
+   res.set('Content-Encoding','gzip');res.set('Vary','Accept-Encoding')
+   return send(zlib.gzipSync(body,{level:6}))
+  }
+  return send(body)
+ }
+ next()
+})
+app.get('/health',(req,res)=>res.json({ok:true}))
+function parseCookie(req,name){
+ const m=req.headers.cookie?.match(new RegExp('(?:^|; )'+name+'=([^;]+)'))
+ return m?decodeURIComponent(m[1]):''
+}
+function setAuthCookies(res,session){
+ const opts={httpOnly:true,sameSite:'lax',secure:process.env.NODE_ENV==='production',maxAge:31536000000}
+ if(session?.access_token)res.cookie('revuu_jwt',session.access_token,opts)
+ if(session?.refresh_token)res.cookie('revuu_ref',session.refresh_token,opts)
+}
+async function sbRest(path,opts={}){
+ const headers={apikey:SB_KEY,'Content-Type':'application/json',...(opts.jwt?{Authorization:'Bearer '+opts.jwt}:{}),...(opts.headers||{})}
+ const r=await fetch(SB_URL+'/rest/v1'+path,{method:opts.method||'GET',headers,body:opts.body?JSON.stringify(opts.body):undefined})
+ const data=await r.json().catch(()=>null)
+ return {ok:r.ok,status:r.status,data}
+}
+async function sbUserFromReq(req,res){
+ let jwt=parseCookie(req,'revuu_jwt')
+ const ref=parseCookie(req,'revuu_ref')
+ if(!jwt&&!ref)return null
+ if(jwt){
+  const r=await fetch(SB_URL+'/auth/v1/user',{headers:{apikey:SB_KEY,Authorization:'Bearer '+jwt}})
+  if(r.ok){const u=await r.json();return {user:u,jwt}}
+ }
+ if(ref){
+  const r=await sbAuth('/token?grant_type=refresh_token',{refresh_token:ref})
+  if(r.ok&&r.data?.access_token&&r.data?.user){
+   setAuthCookies(res,r.data)
+   return {user:r.data.user,jwt:r.data.access_token}
+  }
+ }
+ return null
+}
+function makeProfile(id,name,email=''){
+ return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
+}
+async function cloudPeople(){
+ const r=await sbRest('/member_state?select=data&order=updated_at.desc')
+ return Array.isArray(r.data)?r.data.map(x=>x.data).filter(x=>x&&x.id):[]
+}
+app.use('/api',async(req,res,next)=>{
+ res.set('Cache-Control','no-store')
+ const origin=req.get('origin')
+ const expected=req.protocol+'://'+req.get('host')
+ if(req.method==='POST'&&(!req.is('application/json')||(origin!==expected&&origin!=='http://'+req.get('host')&&origin!=='https://'+req.get('host'))))return res.sendStatus(403)
+ if(CLOUD){
+  const sess=await sbUserFromReq(req,res)
+  if(sess){
+   req.sb=sess
+   const r=await sbRest('/member_state?id=eq.'+sess.user.id+'&select=data',{jwt:sess.jwt})
+   let data=r.data?.[0]?.data
+   if(!data){
+    data=makeProfile(sess.user.id.slice(0,12),sess.user.user_metadata?.name||sess.user.email.split('@')[0],sess.user.email)
+    await sbRest('/member_state',{method:'POST',jwt:sess.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:sess.user.id,data}})
+   }
+   req.user={...makeProfile(sess.user.id.slice(0,12),sess.user.email.split('@')[0]),...data,email:sess.user.email}
+  }else{
+   req.user=makeProfile('guest','Invité')
+  }
+  return next()
+ }
+ let key=req.headers.cookie?.match(/(?:^|; )revuu=([a-f0-9_]+)/)?.[1]
+ let row=db.prepare('SELECT data FROM profiles WHERE token=?').get(key||'')
+ if(!row){
+  key=token()
+  let id=token().slice(0,12)
+  req.user=makeProfile(id,'Cinéphile '+id.slice(0,4))
+  db.prepare('INSERT INTO profiles VALUES(?,?)').run(key,JSON.stringify(req.user))
+  res.cookie('revuu',key,{httpOnly:true,sameSite:'strict',maxAge:31536000000})
+ }else req.user=JSON.parse(row.data)
+ req.key=key
+ next()
+})
+db.exec("CREATE TABLE IF NOT EXISTS proposals(handle TEXT PRIMARY KEY, created INTEGER NOT NULL, state TEXT DEFAULT 'pending')")
+app.post('/api/proposals',(req,res)=>{
+ const handle=String(req.body?.handle||'').trim().normalize('NFC').replace(/^@/,'').toLowerCase()
+ if(!/^[\p{L}\p{N}][\p{L}\p{N}_.-]{1,39}$/u.test(handle)||/^(youtube\.com|youtu\.be|www\.)/.test(handle))return res.sendStatus(400)
+ const added=db.prepare('INSERT OR IGNORE INTO proposals(handle,created) VALUES(?,?)').run(handle,Date.now()).changes
+ res.json({added:!!added})
+})
+app.get('/api/proposals',(req,res)=>{
+ res.json(db.prepare('SELECT handle,created,state FROM proposals ORDER BY created DESC').all())
+})
+app.post('/api/proposals/review',(req,res)=>{
+ const handle=String(req.body?.handle||'').trim().toLowerCase()
+ const state=String(req.body?.state||'')
+ if(!handle||!['pending','approved','rejected'].includes(state))return res.sendStatus(400)
+ const changed=db.prepare('UPDATE proposals SET state=? WHERE handle=?').run(state,handle).changes
+ if(!changed)return res.sendStatus(404)
+ res.json(db.prepare('SELECT handle,created,state FROM proposals ORDER BY created DESC').all())
+})
+app.get('/api/channel',(req,res)=>{
+ const info=library.channelStats(req.query.name,req.user,rows('profiles'))
+ if(!info)return res.sendStatus(404)
+ res.json(info)
+})
+async function sbAuth(path,body){
+ const r=await fetch(SB_URL+'/auth/v1'+path,{method:'POST',headers:{apikey:SB_KEY,'Content-Type':'application/json'},body:JSON.stringify(body)})
+ const data=await r.json().catch(()=>({}))
+ return {ok:r.ok,status:r.status,data}
+}
+function attachAccount(res,sbUser,fallbackName){
+ const tok='sb_'+sbUser.id.replace(/-/g,'')
+ const row=db.prepare('SELECT data FROM profiles WHERE token=?').get(tok)
+ if(!row){
+  const u={id:sbUser.id.slice(0,12),name:(fallbackName||sbUser.email.split('@')[0]).slice(0,30),bio:'',email:sbUser.email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
+  db.prepare('INSERT INTO profiles VALUES(?,?)').run(tok,JSON.stringify(u))
+ }
+ res.cookie('revuu',tok,{httpOnly:true,sameSite:'strict',maxAge:31536000000})
+}
+app.post('/api/auth/signup',async(req,res)=>{
+ if(!SB_ON)return res.status(503).json({error:'Supabase non configuré'})
+ const email=String(req.body?.email||'').trim().toLowerCase()
+ const password=String(req.body?.password||'')
+ const name=String(req.body?.name||'').trim().slice(0,30)
+ if(!email.includes('@')||password.length<6)return res.status(400).json({error:'Email valide et mot de passe (6 car. min) requis.'})
+ const r=await sbAuth('/signup',{email,password,data:{name}})
+ if(!r.ok)return res.status(r.status).json({error:r.data?.msg||r.data?.error_description||'Inscription impossible.'})
+ const user=r.data?.user||r.data
+ if(user?.id&&r.data?.access_token){
+  if(CLOUD){
+   setAuthCookies(res,r.data)
+   const u=makeProfile(user.id.slice(0,12),name||user.email.split('@')[0],user.email)
+   await sbRest('/member_state',{method:'POST',jwt:r.data.access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
+  }else attachAccount(res,user,name)
+  return res.json({ok:true,email:user.email,confirmRequired:false})
+ }
+ res.json({ok:true,email,confirmRequired:true})
+})
+app.post('/api/auth/login',async(req,res)=>{
+ if(!SB_ON)return res.status(503).json({error:'Supabase non configuré'})
+ const email=String(req.body?.email||'').trim().toLowerCase()
+ const password=String(req.body?.password||'')
+ const r=await sbAuth('/token?grant_type=password',{email,password})
+ if(!r.ok||!r.data?.user)return res.status(401).json({error:'Email ou mot de passe incorrect.'})
+ if(CLOUD)setAuthCookies(res,r.data)
+ else attachAccount(res,r.data.user)
+ res.json({ok:true,email:r.data.user.email})
+})
+app.post('/api/auth/logout',(req,res)=>{
+ res.clearCookie('revuu');res.clearCookie('revuu_jwt');res.clearCookie('revuu_ref')
+ res.json({ok:true})
+})
+app.get('/api/state',async(req,res)=>{
+ const people=CLOUD?await cloudPeople():rows('profiles')
+ if(CLOUD&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
+ const ids=new Set(catalog.slice(0,120).map(v=>v.id))
+ for(const p of people){
+  for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)])ids.add(id)
+ }
+ const videos=[...ids].map(library.find).filter(Boolean)
+ const discovery=spotlight.selection(library.sample)
+ const themes=channelsMeta.summary(library.indexedChannels())
+ const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
+ res.json({id:req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,email:req.user.email||''},people,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
+})
+app.get('/api/search',async(req,res)=>{
+ spotlight.load()
+ const users=req.query.filter==='top'?(CLOUD?await cloudPeople():rows('profiles')):[]
+ const page=library.search(req.query,req.user,users)
+ page.results.forEach(spotlight.decorate)
+ res.json(page)
+})
+app.post('/api/save',async(req,res)=>{
+ if(CLOUD&&!req.sb)return res.status(401).json({error:'Connecte-toi pour enregistrer ton journal.'})
+ let u=req.body
+ if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):k==='email'?(u.email!==undefined&&typeof u.email!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
+ if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
+ if(req.user.email)u.email=req.user.email
+ if(u.logs.some(l=>!l||typeof l!=='object'||!l.id)||u.lists.some(l=>!Array.isArray(l?.ids)))return res.sendStatus(400)
+ const referenced=new Set([...u.seen,...u.later,...u.likes,...u.fav,...u.logs.map(l=>l.id),...u.lists.flatMap(l=>l.ids)])
+ for(const id of referenced)if(typeof id!=='string'||!library.find(id))return res.status(400).send('Vidéo absente du catalogue')
+ if(CLOUD){
+  const r=await sbRest('/member_state',{method:'POST',jwt:req.sb.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:req.sb.user.id,data:u}})
+  if(!r.ok)return res.status(500).send('Erreur sauvegarde Supabase')
+  return res.json(await cloudPeople())
+ }
+ db.prepare('UPDATE profiles SET data=? WHERE token=?').run(JSON.stringify(u),req.key)
+ res.json(rows('profiles'))
+})
+app.use('/icons',express.static('node_modules/lucide/dist/umd',{maxAge:'30d'}))
+app.use('/fonts',express.static('node_modules/@fontsource-variable/manrope/files',{maxAge:'30d'}))
+app.use(express.static('public',{maxAge:'5m'}))
+app.listen(+process.env.PORT||3789,process.env.HOST||'127.0.0.1')

@@ -1,0 +1,603 @@
+const $=s=>document.querySelector(s),main=$('main'),dlg=$('dialog')
+let me,people,vids,hero=0,mode='',filter='',theme='',sort='',q='',limit=24,stars=0,timer,themesList=[],pendingProposals=0,authInfo={enabled:false,email:''}
+const esc=s=>String(s??'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;').replaceAll("'",'&#39;')
+const icon=n=>'<i data-lucide="'+n+'"></i>', icons=()=>lucide.createIcons()
+const b=(act,label,cls='',title='')=>'<button class="'+cls+'" data-act="'+esc(act)+'" title="'+esc(title)+'">'+label+'</button>'
+const btn=(a,n,l='',c='',t='')=>b(a,icon(n)+esc(l),c,t||l)
+const uid=()=>crypto.randomUUID(),today=()=>new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10)
+const index=new Map()
+const norm=s=>s.toLowerCase().normalize('NFKD').replace(/[\u0300-\u036f]/g,'').replace(/[^a-z0-9]+/g,'')
+function addIndex(v){
+ v.search=norm(v.channel+' '+v.title)
+ v.minutes=mins(v)
+ index.set(v.id,v)
+}
+const V=id=>index.get(id),P=id=>people.find(p=>p.id===id),flat=k=>people.flatMap(p=>p[k].map(x=>({...x,user:p}))).sort((a,b)=>b.time-a.time)
+const average=id=>{let a=people.map(p=>p.logs.find(l=>l.id===id&&l.rating)?.rating).filter(Boolean);return a.length?a.reduce((s,n)=>s+n,0)/a.length:0}
+const thumb=(id,big=false)=>'https://i.ytimg.com/vi/'+id+'/'+(big?'maxresdefault':'mqdefault')+'.jpg'
+const img=(v,big=false)=>'<img src="'+thumb(v.id,big)+'" alt="" '+(big?'onerror="this.onerror=null;this.src=\''+thumb(v.id)+'\'"':'loading="lazy"')+'>'
+const title=(t,extra='')=>'<section><div class="row"><h2>'+esc(t)+'</h2>'+extra+'</div>'
+const empty=t=>'<p class="empty">'+esc(t)+'</p>'
+const plusTag=p=>p?.plus?'<span class="plus-tag" title="Membre Revuu+">REVUU+</span>':''
+const avatar=p=>b('profile/'+p.id,esc(p.name.slice(0,1).toUpperCase()),'avatar',p.name)
+const person=p=>avatar(p)+b('profile/'+p.id,esc(p.name))+plusTag(p)
+const chip=(a,l,on)=>b(a,esc(l),on?'chip active':'chip')
+const channel=v=>b('channel/'+v.channel,esc(v.channel),'muted')
+const later=v=>btn('later/'+v.id,me.later.includes(v.id)?'bookmark-check':'bookmark','','square '+(me.later.includes(v.id)?'lime':''),'À voir')
+const mins=v=>v.dur.split(':').reduce((s,n)=>60*s+Number(n),0)/60
+function card(v){
+ let avg=average(v.id)
+ return '<article>'+b('video/'+v.id,img(v)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+(me.seen.includes(v.id)?'<em>'+icon('check')+'</em>':''),'thumb')+'<div class="row">'+channel(v)+(avg?'<strong>★ '+avg.toFixed(1)+'</strong>':'')+'</div>'+b('video/'+v.id,esc(v.title),'name')+'</article>'
+}
+const grid=a=>a.length?'<div class="grid">'+a.map(card).join('')+'</div>':empty('Aucune vidéo pour le moment.')
+const from=ids=>ids.map(V).filter(Boolean)
+const features=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4']
+const picks=['CnMLdZ_ql0U','kxFk5ubDTXw','vc0Zh1ksKc0','BwDhv2C8vH4','ioqIa5sTcUg','UgptF8QkDPs','8c_wsHwZeyw','AxpyNjD31qI','tqlO9KrD8vc','C6x8hMTs2g8']
+let discovery={},offsets={rising:0,talent:0,established:0}
+const segments={
+ rising:['Stars montantes','Moins de 25 000 abonnés','trending-up'],
+ talent:['Talents à suivre','De 25 000 à moins de 500 000 abonnés','sparkles'],
+ established:['Les incontournables','500 000 abonnés et plus','trophy']
+}
+const numberFR=n=>n.toLocaleString('fr-FR')
+function showcase(k,ranking){
+ const [heading,range,symbol]=segments[k]
+ const ranked=ranking[k]
+ const picks=ranked.length?ranked:discovery[k].map(video=>({video}))
+ if(!picks.length)return ''
+ const pages=Math.ceil(picks.length/5)
+ const offset=offsets[k]%pages
+ const jump=pages>1?btn('turn/'+k,'arrow-right','','square','Autres chaînes'):''
+ return '<section class="showcase '+k+'"><div class="row"><div><h2>'+icon(symbol)+heading+'</h2><p>'+range+'</p></div><div class="tools">'+btn('explain','info',ranked.length?'Top sur 30 jours':'Découverte','info')+jump+'</div></div><div class="grid">'+
+ picks.slice(5*offset,5*offset+5).map(({video:v,count},i)=>{
+ const detail=numberFR(v.subscribers)+' abonnés'
+ const meta='<div class="creator-meta" title="Relevé du '+esc(v.asOf)+'">'+detail+(count?' · '+count+' entrées':'')+'</div>'
+ const rank=count?'<b class="place">'+(5*offset+i+1)+'</b>':''
+ return card(v).replace('<article>','<article>'+rank).replace('</article>',meta+'</article>')
+ }).join('')+'</div></section>'
+}
+function themeStrip(){
+ if(!themesList.length)return ''
+ return '<section class="themes-section"><div class="row"><h2>Explorer par thème</h2>'+btn('explore','arrow-up-right','Tout le catalogue','link')+'</div><div class="theme-grid">'+
+ themesList.filter(t=>t.count>0).map(t=>b('theme/'+t.id,icon(t.icon)+'<div><b>'+esc(t.label)+'</b><span>'+numberFR(t.count)+' chaînes</span></div>','theme-card')).join('')+
+ '</div></section>'
+}
+function home(){
+ const ranking=monthly(people,V)
+ let v=V(features[hero])
+ return '<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+features.map((_,i)=>b('slide/'+i,'',hero===i?'dot current':'dot','Sélection '+(i+1))).join('')+'</div></div>'+
+ title('La sélection Revuu',btn('explore','arrow-up-right','Tout explorer','link'))+grid(from(picks.slice(0,5)))+'</section>'+
+ themeStrip()+
+ showcase('rising',ranking)+showcase('talent',ranking)+
+ title('Pour une longue soirée',chip('explore/long','Plus d’une heure',false))+grid(vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id)).slice(0,5))+'</section>'+
+ showcase('established',ranking)+
+ title('Dernières critiques')+reviews(flat('logs').filter(l=>l.value).slice(0,4))+'</section>'
+}
+let requestNumber=0
+const themeLabel=id=>themesList.find(t=>t.id===id)?.label||id
+function channelHeader(c,info){
+ const subBtn=btn('channels/'+c,'radio',me.channels.includes(c)?'Abonné':'Suivre la chaîne','primary')
+ if(!info)return title(c,subBtn)
+ const tierInfo=info.tier?segments[info.tier]:null
+ const pct=info.videoCount?Math.min(100,Math.round(info.seenCount*100/info.videoCount)):0
+ const hours=Math.round((info.totalSeconds||0)/3600)
+ return '<section class="channel-page"><div class="channel-hero"><div class="channel-top"><div class="channel-avatar">'+esc(c.slice(0,1).toUpperCase())+'</div><div class="channel-id"><h2>'+esc(c)+'</h2><div class="line wrap channel-sub">'+
+ (info.handle?'<span>'+esc(info.handle)+'</span>':'')+
+ (info.subscribers?'<span title="Relevé du '+esc(info.asOf||'')+'">'+numberFR(info.subscribers)+' abonnés</span>':'')+
+ (tierInfo?'<span class="tier-badge '+info.tier+'">'+icon(tierInfo[2])+tierInfo[0]+'</span>':'')+
+ '<a class="yt-link" href="https://www.youtube.com/channel/'+esc(info.channelId)+'" target="_blank" rel="noopener">'+icon('external-link')+'YouTube</a></div></div>'+
+ '<div class="channel-actions">'+subBtn+'</div></div>'+
+ (info.desc?'<p class="channel-desc">'+esc(info.desc)+'</p>':'')+
+ (info.themes.length?'<div class="line wrap channel-themes">'+info.themes.map(id=>b('theme/'+id,esc(themeLabel(id)),'chip')).join('')+'</div>':'')+
+ '<div class="channel-stats">'+
+ '<div class="stat"><b>'+numberFR(info.videoCount)+'</b><span>vidéos hors Shorts'+(hours?' · '+numberFR(hours)+' h':'')+'</span></div>'+
+ '<div class="stat"><b>'+(info.communityAvg?'★ '+info.communityAvg.toFixed(1)+'/5':'—')+'</b><span>'+(info.ratingCount?info.ratingCount+' note'+(info.ratingCount>1?'s':''):'Pas encore notée')+'</span></div>'+
+ '<div class="stat stat-progress"><b>'+numberFR(info.seenCount)+' / '+numberFR(info.videoCount)+'</b><span>vues ('+pct+'%)</span><div class="progress"><i style="width:'+pct+'%"></i></div></div>'+
+ '</div></div>'+
+ (info.topRated.length?'<div class="channel-top-rated"><h3>Mieux notées sur Revuu</h3>'+grid(info.topRated.map(x=>x.video))+'</div>':'')
+}
+async function explore(c,request){
+ const term=norm(q)
+ const params=new URLSearchParams({channel:c,q,filter,theme:c?'':theme,sort,page:limit/24-1})
+ const [response,info]=await Promise.all([
+  fetch('/api/search?'+params),
+  c?fetch('/api/channel?'+new URLSearchParams({name:c})).then(r=>r.ok?r.json():null).catch(()=>null):Promise.resolve(null)
+ ])
+ if(!response.ok)throw Error('Recherche indisponible')
+ const {total,channels,results:a}=await response.json()
+ if(request!==requestNumber)return
+ a.forEach(addIndex)
+ if(info?.topRated)info.topRated.forEach(x=>addIndex(x.video))
+ const count=n=>n.toLocaleString('fr-FR')
+ if(filter==='top')a.sort((x,y)=>average(y.id)-average(x.id))
+ const heading=c?channelHeader(c,info):title(q?'Résultats pour « '+q+' »':(theme?themeLabel(theme):'Explorer'),btn('pick','book-plus','Journaliser','primary'))
+ const themeBar=!c&&themesList.length?'<div class="line wrap theme-filters">'+chip('settheme/','Tous les thèmes',!theme)+themesList.filter(t=>t.count>0).map(t=>chip('settheme/'+t.id,t.label,theme===t.id)).join('')+'</div>':''
+ main.innerHTML=heading+
+ '<div class="line wrap">'+Object.entries({'':'Toutes',new:'Non vues',top:'Mieux notées',short:'Moins de 20 min',long:'1 h et plus',...(!c?{subs:'Mes chaînes'}:{})}).map(([k,l])=>chip('filter/'+k,l,k===filter)).join('')+(c&&filter!=='top'?btn('order','arrow-down-up',sort==='old'?'Plus anciennes':'Plus récentes','chip'):'')+'</div>'+
+ themeBar+
+ '<p class="counts">'+count(total)+' vidéo'+(total>1?'s':'')+(!c?' · '+count(channels.length)+' chaîne'+(channels.length>1?'s':''):'')+'</p>'+
+ (!c&&channels.length?'<details class="directory" '+(term&&channels.length<=8?'open':'')+'><summary>Parcourir les chaînes</summary><input type="search" aria-label="Filtrer les chaînes" placeholder="Filtrer les chaînes par nom"><output></output><div></div></details>':'')+
+ (q?people.filter(p=>norm(p.name).includes(norm(q))).map(p=>'<p>'+person(p)+'</p>').join(''):'')+grid(a)+'<div class="line">'+(limit>24?btn('prev','arrow-left','Précédent','glass'):'')+
+ (total>24?'<form id=jump>Page <input name=page type=number min=1 max='+Math.ceil(total/24)+' value='+limit/24+' required> sur '+Math.ceil(total/24)+' <button>Aller</button></form>':'')+
+ (total>limit?btn('more','arrow-right','Suivant','glass'):'')+'</div>'+(!c?'<div class="line wrap">'+btn('propose','message-square-plus','Suggérer une chaîne','chip')+btn('moderation','shield-check','Modération'+(pendingProposals?' ('+pendingProposals+')':''),'chip')+'</div>':'')+'</section>'+credit
+ const dir=$('.directory')
+ if(dir){
+  const field=dir.querySelector('input'),list=dir.querySelector('div'),status=dir.querySelector('output')
+  const entries=channels.map(name=>({name,key:norm(name)}))
+  function showChannels(){
+   if(!dir.open)return
+   const word=norm(field.value)
+   const visible=word?entries.filter(e=>e.key.includes(word)):entries
+   status.textContent=visible.length?count(visible.length)+' chaîne'+(visible.length===1?'':'s'):'Aucune chaîne trouvée'
+   list.innerHTML=visible.map(e=>channel({channel:e.name})).join('')
+   list.scrollTop=0
+  }
+  dir.ontoggle=showChannels
+  field.oninput=showChannels
+  if(dir.open)showChannels()
+ }
+ icons()
+}
+function social(x){
+ let comments=flat('comments').filter(c=>c.id===x.key).reverse()
+ return '<div class="line">'+btn('heart/'+x.key,'heart',people.filter(p=>p.hearts.includes(x.key)).length+'',me.hearts.includes(x.key)?'lime':'','J’aime')+btn('reply/'+x.key,'message-circle',comments.length+'','', 'Commenter')+'</div>'+comments.map(c=>'<p>'+person(c.user)+' '+esc(c.value)+(c.user===me?btn('remove/comments/'+c.key,'x','','','Supprimer'):'')+'</p>').join('')
+}
+function reviews(a){
+ return a.length?a.map(l=>'<div class="review"><div class="line wrap">'+person(l.user)+'<span>'+esc(l.date)+'</span>'+(l.rating?'<strong>★ '+l.rating+'/5</strong>':'')+(l.user===me?btn('log/'+l.id+'/'+l.key,'pencil','','','Modifier')+btn('remove/logs/'+l.key,'trash-2','','','Supprimer'):'')+'</div>'+b('video/'+l.id,esc(V(l.id)?.title),'name')+(l.spoiler?'<details><summary>Afficher le spoiler</summary>':'')+'<p>'+esc(l.value)+'</p>'+(l.spoiler?'</details>':'')+'<span>'+esc(l.tags)+'</span>'+social(l)+'</div>').join(''):empty('Aucune entrée pour le moment.')
+}
+function lists(a){
+ return a.length?a.map(l=>'<div class="review">'+person(l.user)+b('list/'+l.key,esc(l.value)+' · '+l.ids.length,'name')+grid(from(l.ids.slice(0,5)))+'</div>').join(''):empty('Aucune liste pour le moment.')
+}
+function formatHours(totalMins){
+ const h=Math.floor(totalMins/60),m=Math.round(totalMins%60)
+ if(!h)return m+' min'
+ return h.toLocaleString('fr-FR')+' h'+(m?' '+String(m).padStart(2,'0'):'')
+}
+function statsView(p,logs,ratings){
+ const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
+ const videos=allIds.map(V).filter(Boolean)
+ const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):videos.reduce((s,v)=>s+mins(v),0)
+ const avgRating=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
+ const durVideos=videos.filter(v=>mins(v)>0)
+ const avgMins=durVideos.length?Math.round(durVideos.reduce((s,v)=>s+mins(v),0)/durVideos.length):0
+ const byCreator=new Map(),byTheme=new Map(),byTier={rising:0,talent:0,established:0}
+ for(const v of videos){
+  const cur=byCreator.get(v.channel)||{name:v.channel,count:0,mins:0,ratings:[]}
+  cur.count++;cur.mins+=mins(v)
+  byCreator.set(v.channel,cur)
+  for(const t of v.themes||[]){
+   const th=byTheme.get(t)||{id:t,count:0,mins:0}
+   th.count++;th.mins+=mins(v)
+   byTheme.set(t,th)
+  }
+  const tier=category(v.subscribers)
+  if(tier)byTier[tier]++
+ }
+ for(const l of ratings){
+  const v=V(l.id)
+  if(v&&byCreator.has(v.channel))byCreator.get(v.channel).ratings.push(l.rating)
+ }
+ const topCreators=[...byCreator.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins).slice(0,6)
+ const topThemes=[...byTheme.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins)
+ const maxTheme=topThemes[0]?.count||1
+ const months=[]
+ const now=new Date()
+ for(let i=5;i>=0;i--){
+  const d=new Date(now.getFullYear(),now.getMonth()-i,1)
+  const key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')
+  const label=d.toLocaleDateString('fr-FR',{month:'short'}).replace('.','')
+  months.push({key,label,count:0})
+ }
+ for(const l of logs){
+  const k=(l.date||'').slice(0,7)
+  const m=months.find(x=>x.key===k)
+  if(m)m.count++
+ }
+ const maxMonth=Math.max(1,...months.map(m=>m.count))
+ const dist=Array.from({length:10},(_,i)=>{
+  const r=(i+1)/2
+  return {r,n:ratings.filter(l=>l.rating===r).length}
+ })
+ const maxDist=Math.max(1,...dist.map(d=>d.n))
+ const tierTotal=byTier.rising+byTier.talent+byTier.established
+ return '<div class="stats-kpis">'+
+ '<div class="stat-card"><b>'+formatHours(totalMins)+'</b><span>Temps regardé</span></div>'+
+ '<div class="stat-card"><b>'+numberFR(videos.length)+'</b><span>Vidéos · '+numberFR(byCreator.size)+' créateurs</span></div>'+
+ '<div class="stat-card"><b>'+(avgRating?'★ '+avgRating.toFixed(2)+'/5':'—')+'</b><span>'+(ratings.length?ratings.length+' note'+(ratings.length>1?'s':''):'Aucune note')+'</span></div>'+
+ '<div class="stat-card"><b>'+(avgMins?avgMins+' min':'—')+'</b><span>Durée moyenne</span></div>'+
+ '</div>'+
+ '<div class="stats-grid">'+
+ '<div class="stats-panel"><h3>Répartition des notes</h3>'+(ratings.length?'<div class="hist">'+dist.map(d=>'<div class="hist-col" title="★ '+d.r+' : '+d.n+'"><span class="hist-n">'+(d.n||'')+'</span><div class="hist-bar"><i style="height:'+Math.round(d.n*100/maxDist)+'%"></i></div><span class="hist-lbl">'+(d.r%1===0?d.r:'')+'</span></div>').join('')+'</div>':empty('Note des vidéos pour voir ton profil de notation.'))+'</div>'+
+ '<div class="stats-panel"><h3>Activité sur 6 mois</h3><div class="hist">'+months.map(m=>'<div class="hist-col" title="'+m.label+' : '+m.count+' visionnage(s)"><span class="hist-n">'+(m.count||'')+'</span><div class="hist-bar violet"><i style="height:'+Math.round(m.count*100/maxMonth)+'%"></i></div><span class="hist-lbl">'+esc(m.label)+'</span></div>').join('')+'</div></div>'+
+ '<div class="stats-panel"><h3>Top créateurs regardés</h3>'+(topCreators.length?'<div class="bar-list">'+topCreators.map(c=>{
+  const cAvg=c.ratings.length?c.ratings.reduce((x,y)=>x+y,0)/c.ratings.length:0
+  return '<div class="creator-stat-row">'+b('channel/'+c.name,esc(c.name),'creator-stat-name')+'<span class="creator-stat-meta">'+c.count+' vidéo'+(c.count>1?'s':'')+(c.mins?' · '+formatHours(c.mins):'')+(cAvg?' · <strong>★ '+cAvg.toFixed(1)+'</strong>':'')+'</span></div>'
+ }).join('')+'</div>':empty('Regarde ou journalise quelques vidéos pour voir tes créateurs favoris.'))+'</div>'+
+ '<div class="stats-panel"><h3>Temps par thème</h3>'+(topThemes.length?'<div class="bar-list">'+topThemes.map(t=>'<div class="theme-stat-row"><div class="row">'+b('theme/'+t.id,esc(themeLabel(t.id)),'theme-stat-link')+'<span>'+t.count+' vidéo'+(t.count>1?'s':'')+(t.mins?' · '+formatHours(t.mins):'')+'</span></div><div class="progress"><i style="width:'+Math.round(t.count*100/maxTheme)+'%"></i></div></div>').join('')+'</div>':empty('Tes thématiques préférées apparaîtront ici dès tes premiers visionnages.'))+'</div>'+
+ '</div>'+
+ '<div class="stats-panel tiers-panel"><h3>Taille des créateurs découverts</h3>'+(tierTotal?'<div class="tier-bars">'+Object.entries(segments).map(([k,[label,,sym]])=>{
+  const n=byTier[k],pct=Math.round(n*100/tierTotal)
+  return '<div class="tier-stat"><div class="row"><span class="tier-badge '+k+'">'+icon(sym)+label+'</span><b>'+n+' ('+pct+'%)</b></div><div class="progress '+k+'"><i style="width:'+pct+'%"></i></div></div>'
+ }).join('')+'</div>':empty('Aucune donnée d’abonnés associée à tes visionnages pour le moment.'))+'</div>'+
+ '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · 1,99 €/mois</span><h3>Rewind mensuel & annuel</h3><p>Soutiens un projet 100 % indépendant et débloque ton Rewind mensuel et annuel partageable ainsi qu’un badge Revuu+ sur ton profil.</p></div><div class="line wrap">'+
+ btn('rewind/'+p.id+'/month/0','sparkles','Voir le Rewind','primary')+
+ (p===me?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':''))+btn('export','download','Exporter (JSON)','glass'):'')+
+ btn('plusinfo','info','Infos','chip')+'</div></div>'
+}
+let lastRewind=null
+function rewindStats(p,mode,shift){
+ const now=new Date()
+ let key,label
+ if(mode==='year'){
+  const y=now.getFullYear()+shift
+  key=String(y);label=String(y)
+ }else{
+  const d=new Date(now.getFullYear(),now.getMonth()+shift,1)
+  key=d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')
+  label=d.toLocaleDateString('fr-FR',{month:'long',year:'numeric'})
+  label=label[0].toUpperCase()+label.slice(1)
+ }
+ const logs=p.logs.filter(l=>(l.date||'').startsWith(key))
+ const vidsList=logs.map(l=>({l,v:V(l.id)})).filter(x=>x.v)
+ const totalMins=vidsList.reduce((s,x)=>s+mins(x.v),0)
+ const ratings=logs.filter(l=>l.rating)
+ const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
+ const creators=new Map(),themes=new Map()
+ for(const {v} of vidsList){
+  const c=creators.get(v.channel)||{name:v.channel,count:0,mins:0}
+  c.count++;c.mins+=mins(v);creators.set(v.channel,c)
+  for(const t of v.themes||[]){
+   const th=themes.get(t)||{id:t,count:0}
+   th.count++;themes.set(t,th)
+  }
+ }
+ const topCreator=[...creators.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins)[0]||null
+ const topTheme=[...themes.values()].sort((a,b)=>b.count-a.count)[0]||null
+ const favEntry=[...vidsList].sort((a,b)=>(b.l.rating||0)-(a.l.rating||0)||mins(b.v)-mins(a.v))[0]||null
+ const reviewsCount=logs.filter(l=>l.value&&l.value.trim()).length
+ return {p,mode,shift,key,label,count:vidsList.length,totalMins,creatorsCount:creators.size,avg,ratingsCount:ratings.length,reviewsCount,topCreator,topTheme,favEntry}
+}
+function openRewind(uidParam,mode='month',shift=0){
+ const p=P(uidParam)||me
+ const r=rewindStats(p,mode,shift)
+ lastRewind=r
+ const canNext=shift<0
+ const locked=!p.plus
+ const cardHtml=r.count?
+  '<div class="rewind-card'+(locked?' is-preview':'')+'">'+
+  '<div class="rewind-head"><span class="rewind-brand">revuu</span><span class="rewind-period">REWIND · '+esc(r.label.toUpperCase())+'</span></div>'+
+  '<div class="rewind-user"><b>'+esc(p.name)+'</b>'+(p.plus?'<span class="plus-tag">REVUU+</span>':'<span class="rewind-preview-pill">APERÇU</span>')+'</div>'+
+  '<div class="rewind-hero-num"><strong>'+numberFR(r.count)+'</strong><span>vidéo'+(r.count>1?'s':'')+' · '+formatHours(r.totalMins)+'</span></div>'+
+  '<div class="rewind-grid">'+
+  '<div class="rw-box"><label>Créateur #1</label><b>'+esc(r.topCreator?r.topCreator.name:'—')+'</b><span>'+(r.topCreator?r.topCreator.count+' vidéo'+(r.topCreator.count>1?'s':'')+' · '+formatHours(r.topCreator.mins):'')+'</span></div>'+
+  '<div class="rw-box"><label>Thème phare</label><b>'+esc(r.topTheme?themeLabel(r.topTheme.id):'Varié')+'</b><span>'+(r.topTheme?Math.round(r.topTheme.count*100/r.count)+'% de tes visionnages':'')+'</span></div>'+
+  '</div>'+
+  (r.favEntry?'<div class="rw-fav"><label>'+(r.favEntry.l.rating?'Coup de cœur · ★ '+r.favEntry.l.rating+'/5':'Vidéo marquante')+'</label><b>'+esc(r.favEntry.v.title)+'</b><span>'+esc(r.favEntry.v.channel)+'</span></div>':'')+
+  '<div class="rewind-foot"><span>'+numberFR(r.creatorsCount)+' créateur'+(r.creatorsCount>1?'s':'')+'</span><span>'+(r.avg?'★ '+r.avg.toFixed(1)+'/5 moyenne':'Pas encore noté')+'</span><span>'+r.reviewsCount+' critique'+(r.reviewsCount>1?'s':'')+'</span></div>'+
+  '</div>'
+ :'<div class="rewind-card rewind-empty"><div class="rewind-head"><span class="rewind-brand">revuu</span><span class="rewind-period">REWIND · '+esc(r.label.toUpperCase())+'</span></div><p>Aucun visionnage enregistré sur cette période.</p>'+(p===me?btn('pick','plus','Journaliser une vidéo','primary'):'')+'</div>'
+ modal('<h2>Rewind '+esc(p.name)+'</h2>'+
+ '<div class="rewind-controls"><div class="line">'+
+ chip('rewind/'+p.id+'/month/0','Mensuel',mode==='month')+
+ chip('rewind/'+p.id+'/year/0','Annuel',mode==='year')+
+ '</div><div class="line">'+
+ btn('rewind/'+p.id+'/'+mode+'/'+(shift-1),'chevron-left','','square','Période précédente')+
+ '<span class="rewind-label">'+esc(r.label)+'</span>'+
+ (canNext?btn('rewind/'+p.id+'/'+mode+'/'+(shift+1),'chevron-right','','square','Période suivante'):'<span class="square disabled">'+icon('chevron-right')+'</span>')+
+ '</div></div>'+
+ cardHtml+
+ '<div class="line wrap rewind-actions">'+
+ (r.count?btn('rewind-png','download','Télécharger en image (PNG)','primary')+btn('rewind-copy','copy','Copier le résumé','glass'):'')+
+ (p===me&&!me.plus?btn('toggleplus','crown','Activer Revuu+ (test local)','chip'):'')+
+ '</div>')
+}
+function wrapText(ctx,text,x,y,maxW,lineH,maxLines=2){
+ const words=String(text||'').split(/\s+/),lines=[]
+ let cur=''
+ for(const w of words){
+  const test=cur?cur+' '+w:w
+  if(ctx.measureText(test).width>maxW&&cur){lines.push(cur);cur=w}else cur=test
+ }
+ if(cur)lines.push(cur)
+ lines.slice(0,maxLines).forEach((ln,i)=>{
+  const out=i===maxLines-1&&lines.length>maxLines?ln.slice(0,-1)+'…':ln
+  ctx.fillText(out,x,y+i*lineH)
+ })
+}
+function downloadRewindPNG(r){
+ if(!r||!r.count)return
+ const W=1080,H=1350,cv=document.createElement('canvas')
+ cv.width=W;cv.height=H
+ const ctx=cv.getContext('2d')
+ const bg=ctx.createLinearGradient(0,0,W,H)
+ bg.addColorStop(0,'#171b26');bg.addColorStop(0.55,'#101116');bg.addColorStop(1,'#181e12')
+ ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
+ const glow=ctx.createRadialGradient(W*0.85,H*0.12,20,W*0.85,H*0.12,520)
+ glow.addColorStop(0,'rgba(210,254,80,0.22)');glow.addColorStop(1,'rgba(210,254,80,0)')
+ ctx.fillStyle=glow;ctx.fillRect(0,0,W,H)
+ const glow2=ctx.createRadialGradient(W*0.15,H*0.88,20,W*0.15,H*0.88,480)
+ glow2.addColorStop(0,'rgba(189,171,255,0.18)');glow2.addColorStop(1,'rgba(189,171,255,0)')
+ ctx.fillStyle=glow2;ctx.fillRect(0,0,W,H)
+ ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=3
+ ctx.beginPath();ctx.roundRect(44,44,W-88,H-88,42);ctx.stroke()
+ ctx.fillStyle='#d2fe50';ctx.font='800 54px Manrope,sans-serif';ctx.fillText('revuu',96,136)
+ ctx.fillStyle='rgba(255,255,255,0.72)';ctx.font='700 26px Manrope,sans-serif';ctx.textAlign='right'
+ ctx.fillText('REWIND · '+r.label.toUpperCase(),W-96,130)
+ ctx.textAlign='left'
+ ctx.fillStyle='#ffffff';ctx.font='800 44px Manrope,sans-serif';ctx.fillText(r.p.name,96,225)
+ if(r.p.plus){
+  const nw=ctx.measureText(r.p.name).width
+  ctx.fillStyle='#d2fe50';ctx.beginPath();ctx.roundRect(96+nw+20,190,126,42,21);ctx.fill()
+  ctx.fillStyle='#101113';ctx.font='800 22px Manrope,sans-serif';ctx.fillText('REVUU+',96+nw+38,219)
+ }
+ ctx.fillStyle='#d2fe50';ctx.font='800 156px Manrope,sans-serif';ctx.fillText(numberFR(r.count),96,435)
+ ctx.fillStyle='#d2d3dc';ctx.font='700 40px Manrope,sans-serif'
+ ctx.fillText('vidéo'+(r.count>1?'s':'')+' · '+formatHours(r.totalMins)+' regardées',96,498)
+ const box=(x,y,w,h,lbl,val,sub)=>{
+  ctx.fillStyle='rgba(255,255,255,0.06)';ctx.beginPath();ctx.roundRect(x,y,w,h,26);ctx.fill()
+  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.stroke()
+  ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif';ctx.fillText(lbl.toUpperCase(),x+32,y+54)
+  ctx.fillStyle='#ffffff';ctx.font='800 36px Manrope,sans-serif';wrapText(ctx,val,x+32,y+112,w-64,44,2)
+  if(sub){ctx.fillStyle='#d2fe50';ctx.font='700 26px Manrope,sans-serif';ctx.fillText(sub,x+32,y+h-34)}
+ }
+ box(96,568,428,250,'Créateur #1',r.topCreator?r.topCreator.name:'—',r.topCreator?r.topCreator.count+' vidéos · '+formatHours(r.topCreator.mins):'')
+ box(556,568,428,250,'Thème phare',r.topTheme?themeLabel(r.topTheme.id):'Varié',r.topTheme?Math.round(r.topTheme.count*100/r.count)+'% des visionnages':'')
+ if(r.favEntry){
+  box(96,852,888,245,r.favEntry.l.rating?'Coup de cœur · ★ '+r.favEntry.l.rating+'/5':'Vidéo marquante',r.favEntry.v.title,r.favEntry.v.channel)
+ }
+ ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.beginPath();ctx.moveTo(96,1158);ctx.lineTo(W-96,1158);ctx.stroke()
+ ctx.fillStyle='#d2d3dc';ctx.font='700 28px Manrope,sans-serif'
+ ctx.fillText(numberFR(r.creatorsCount)+' créateurs  ·  '+(r.avg?'★ '+r.avg.toFixed(1)+'/5 moyenne':'Sans note')+'  ·  '+r.reviewsCount+' critiques',96,1222)
+ ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif';ctx.textAlign='right'
+ ctx.fillText('revuu.fr',W-96,1222)
+ const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-rewind-'+r.key+'.png'})
+ a.click()
+ notify('Image Rewind téléchargée !')
+}
+function profile(p,tab=''){
+ const own=p===me,logs=flat('logs').filter(l=>l.user===p),ratings=logs.filter(l=>l.rating)
+ const allIds=[...new Set([...p.seen,...logs.map(l=>l.id)])]
+ const totalMins=logs.length?logs.reduce((s,l)=>s+(V(l.id)?mins(V(l.id)):0),0):allIds.map(V).filter(Boolean).reduce((s,v)=>s+mins(v),0)
+ const avg=ratings.length?ratings.reduce((s,l)=>s+l.rating,0)/ratings.length:0
+ const followers=people.filter(u=>u.follow.includes(p.id)).length
+ return '<section class="profile-page"><div class="profile-hero"><div class="profile-top"><div class="profile-avatar">'+esc(p.name.slice(0,1).toUpperCase())+'</div><div class="profile-id"><div class="line wrap profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+(own&&authInfo.email?'<span class="state-pill approved" title="Compte connecté">'+esc(authInfo.email)+'</span>':'')+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+'<div class="line wrap profile-counts"><span><b>'+numberFR(p.seen.length)+'</b> vues</span><span><b>'+numberFR(p.logs.length)+'</b> visionnages</span><span><b>'+formatHours(totalMins)+'</b> regardées</span>'+(avg?'<span><strong>★ '+avg.toFixed(1)+'/5</strong> moyenne</span>':'')+'<span><b>'+followers+'</b> abonné'+(followers>1?'s':'')+'</span></div></div><div class="profile-actions line wrap">'+(own?btn('edit','pencil','Modifier','glass')+(authInfo.enabled?(authInfo.email?btn('logout','log-out','Déconnexion','chip'):btn('auth/login','log-in','Connexion','primary')):''):btn('follow/'+p.id,'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre','primary'))+'</div></div></div>'+
+ '<div class="line wrap">'+Object.entries({'':'Favoris',seen:'Vues',later:'À voir',likes:'J’aime',logs:'Journal',lists:'Listes',stats:'Statistiques',follow:'Abonnements'}).map(([k,l])=>chip('profile/'+p.id+'/'+k,l,k===tab)).join('')+'</div>'+
+ (tab==='logs'?reviews(logs):tab==='lists'?lists(flat('lists').filter(l=>l.user===p)):tab==='follow'?p.follow.map(P).filter(Boolean).map(person).join(' ')+p.channels.map(channelName=>channel({channel:channelName})).join(' '):tab==='stats'?statsView(p,logs,ratings):grid(from(p[tab||'fav']||[])) + (!tab?title('Activité récente')+reviews(logs.slice(0,5))+'</section>':''))+'</section>'
+}
+
+const credit='<footer>Répertoires utilisés pour identifier les chaînes · <a href="https://stephanedebove.net/annuaire" target="_blank" rel="noopener">Stéphane Debove</a> · <a href="https://www.data.gouv.fr/datasets/medias-francophones-sur-youtube" target="_blank" rel="noopener">Médias francophones sur YouTube, Olivier Duprez</a> (sélection du 22 décembre 2026, CC BY-SA) · <a href="https://www.wikidata.org/" target="_blank" rel="noopener">Wikidata</a>.</footer>'
+function render(){
+ const request=++requestNumber
+ let route=decodeURIComponent(location.hash.slice(1)),[page,id,tab]=route.split('/')
+ if(page==='channel')id=route.slice(8)
+ $('header').innerHTML='<div class="bar">'+b('home','rev<i>uu</i>','logo')+'<nav>'+Object.entries({explore:'Explorer',lists:'Listes',feed:'Activité'}).map(([k,l])=>b(k,l,page===k?'selected':'')).join('')+'</nav><form id="search">'+icon('search')+'<input placeholder="Vidéo, chaîne, membre…" name="query" value="'+esc(q)+'"></form>'+btn('pick','plus','Journaliser','primary add')+(authInfo.enabled&&!authInfo.email?btn('auth/login','log-in','Connexion','chip'):'')+avatar(me)+'</div>'
+ if(page==='explore'||page==='channel'){
+ main.innerHTML=empty('Recherche en cours…')
+ explore(page==='channel'?id:'',request).catch(()=>{if(request===requestNumber)main.innerHTML=empty('Recherche indisponible. Actualise la page.')})
+ }
+ else if(page==='profile')main.innerHTML=profile(P(id)||me,tab)
+ else if(page==='lists')main.innerHTML=title('Listes',btn('create','plus','Créer une liste','primary'))+lists(flat('lists'))+'</section>'
+ else if(page==='list'){
+ let l=flat('lists').find(x=>x.key===id)
+ main.innerHTML=l?title(l.value,l.user===me?btn('remove/lists/'+id,'trash-2','Supprimer'):'')+person(l.user)+social(l)+from(l.ids).map((v,i)=>'<div class="line review">'+(i+1)+'. '+b('video/'+v.id,esc(v.title))+(l.user===me?(i?btn('up/'+v.id+'/'+id,'arrow-up','','','Monter'):'')+btn('item/'+v.id+'/'+id,'x','','','Retirer'):'')+'</div>').join('')+btn('explore','search','Explorer les vidéos','glass')+'</section>':empty('Liste introuvable.')
+ }else if(page==='feed')main.innerHTML=title('Activité',chip('feed/follow','Abonnements',id==='follow')+chip('feed','Tout',!id))+people.filter(p=>p!==me&&(!id||me.follow.includes(p.id))).map(person).join(' ')+reviews(flat('logs').filter(l=>!id||me.follow.includes(l.user.id)||me.channels.includes(V(l.id).channel)))+'</section>'
+ else main.innerHTML=home()
+ main.insertAdjacentHTML('beforeend',credit)
+ icons()
+}
+function modal(html){
+ dlg.innerHTML=btn('close','x','','close','Fermer')+html
+ if(!dlg.open)dlg.showModal()
+ dlg.scrollTop=0;icons()
+}
+function video(v){
+ let avg=average(v.id)
+ modal('<div class="poster">'+img(v,true)+'<a href="https://youtu.be/'+v.id+'" target="_blank" rel="noopener">'+icon('play')+' YouTube</a></div><h2>'+esc(v.title)+'</h2>'+channel(v)+' · '+esc(v.dur||'YouTube')+' · '+(avg?'★ '+avg.toFixed(2)+'/5':'Pas encore notée')+
+ '<div class="line wrap">'+btn('log/'+v.id,'star','Noter / écrire','primary')+[['seen','eye','Vu'],['later','bookmark','À voir'],['likes','heart','J’aime'],['fav','pin','Top 4']].map(([k,n,t])=>btn(k+'/'+v.id,n,t,me[k].includes(v.id)?'active chip':'chip')).join('')+btn('choose/'+v.id,'list-plus','Liste','chip')+'</div><h3>Journal et critiques</h3>'+reviews(flat('logs').filter(l=>l.id===v.id)))
+}
+function form(name,label,html,action='Enregistrer'){
+ modal('<form id="'+name+'"><h2>'+esc(label)+'</h2>'+html+'<button type="submit" class="primary">'+action+'</button></form>')
+}
+function rate(){ $('#stars').innerHTML=Array.from({length:10},(_,i)=>b('rate/'+(i+1)/2,'<span>★</span>',stars>=(i+1)/2?'lime':'',((i+1)/2)+'/5')).join('')+' '+(stars||'–')+'/5' }
+function log(v,key){
+ const l=me.logs.find(l=>l.key===key)
+ stars=l?.rating||0
+ form('log',v.title,'<p>'+esc(v.channel)+' · '+esc(v.dur)+'</p>'+'<input type="hidden" name="video" value="'+v.id+'"><input type="hidden" name="key" value="'+(key||'')+'"><div id="stars"></div><label>Date de visionnage<input type="date" name="date" required max="'+today()+'" value="'+(l?.date||today())+'"></label><textarea name="value" maxlength="4000" placeholder="Ta critique (facultative)">'+esc(l?.value)+'</textarea><label><input name="spoiler" type="checkbox" '+(l?.spoiler?'checked':'')+'> Contient des spoilers</label><input name="tags" placeholder="Tags, séparés par des virgules" value="'+esc(l?.tags)+'">')
+ rate()
+}
+function notify(s){clearTimeout(timer);let el=$('aside');(dlg.open?dlg:document.body).append(el||document.createElement('aside'));$('aside').textContent=s;timer=setTimeout(()=>{$('aside')?.remove()},3000)}
+const post=async(path,data)=>{let r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(r.status===401){act('auth/login');throw Error('Connexion requise')}if(!r.ok)throw Error('Échec de la requête');return r.json()}
+async function save(){
+ people=await post('save',me);me=P(me.id);render()
+}
+function go(path){
+ dlg.close();limit=24;sort=''
+ if(path!=='explore'){q='';theme=''}
+ filter=''
+ if(path==='explore/long'){filter='long';path='explore'}
+ location.hash=encodeURIComponent(path).replaceAll('%2F','/')
+ render();scrollTo(0,0)
+}
+async function openModeration(){
+ const list=await (await fetch('/api/proposals')).json()
+ pendingProposals=list.filter(x=>x.state==='pending').length
+ const labels={pending:'En attente',approved:'Approuvée',rejected:'Refusée'}
+ const body=list.length?list.map(x=>'<div class="proposal-row"><div><a href="https://www.youtube.com/@'+esc(x.handle)+'" target="_blank" rel="noopener">@'+esc(x.handle)+'</a><span class="state-pill '+esc(x.state)+'">'+esc(labels[x.state]||x.state)+'</span></div><div class="line">'+
+ (x.state!=='approved'?btn('review/approved/'+x.handle,'check','Approuver','chip'):'')+
+ (x.state!=='rejected'?btn('review/rejected/'+x.handle,'x','Refuser','chip'):'')+
+ '</div></div>').join(''):empty('Aucune suggestion de chaîne pour le moment.')
+ modal('<h2>Modération des suggestions</h2><p>Examine les chaînes proposées avant leur intégration au catalogue.</p><div class="proposal-list">'+body+'</div>')
+}
+function toggle(a,x){if(a.includes(x))a.splice(a.indexOf(x),1);else a.unshift(x)}
+function choose(id){modal('<h2>Ajouter à une liste</h2>'+me.lists.map(l=>btn('item/'+id+'/'+l.key,l.ids.includes(id)?'check':'plus',l.value,'chip')).join('')+btn('create/'+id,'plus','Nouvelle liste','primary'))}
+async function act(path){
+ let [op,id,key]=path.split('/'),v=V(id)
+ if(op==='channels')id=path.slice(9)
+ if(op==='turn'){offsets[id]++;return render()}
+ if(op==='explain')return modal('<h2>Comment les chaînes sont choisies</h2><p>Le classement compte les vidéos journalisées sur Revuu ces 30 derniers jours. Revoir la même vidéo plusieurs fois ne compte qu’une fois par membre.</p><p>Une chaîne entre au classement dès que trois membres différents ont enregistré au moins une de ses vidéos. Sa vidéo la plus journalisée la représente.</p><p>En attendant, Découverte présente une sélection quotidienne de chaînes indépendantes. La flèche permet de découvrir les suivantes.</p><p>Les seuils utilisent les derniers relevés disponibles. Les compteurs peuvent être arrondis ou avoir évolué. Les chaînes sans relevé restent dans Explorer.</p>')
+ if(op==='close')return dlg.close()
+ if(op==='video'&&v)return video(v)
+ if(op==='log')return log(v,key)
+ if(op==='rate'){stars=stars===+id?0:+id;return rate()}
+ if(op==='slide'){hero=+id;return render()}
+ if(op==='order'){sort=sort==='old'?'':'old';limit=24;return render()}
+ if(op==='filter'){filter=id;limit=24;return render()}
+ if(op==='theme'){theme=id;q='';filter='';limit=24;dlg.close();location.hash='explore';return render()}
+ if(op==='settheme'){theme=id;limit=24;return render()}
+ if(op==='moderation')return openModeration()
+ if(op==='auth'){
+  const isSignup=id==='signup'
+  return modal('<h2>'+(isSignup?'Créer un compte Revuu':'Connexion')+'</h2><div class="line">'+chip('auth/login','Se connecter',!isSignup)+chip('auth/signup','Créer un compte',isSignup)+'</div><form id="authform"><input type="hidden" name="mode" value="'+(isSignup?'signup':'login')+'">'+(isSignup?'<input name="name" required maxlength="30" placeholder="Ton pseudo">':'')+'<input name="email" type="email" required placeholder="Email"><input name="password" type="password" required minlength="6" placeholder="Mot de passe (6 car. min)"><button type="submit" class="primary">'+(isSignup?'Créer mon compte':'Se connecter')+'</button></form>')
+ }
+ if(op==='logout'){
+  await post('auth/logout',{})
+  await init()
+  return notify('Déconnecté.')
+ }
+ if(op==='plusinfo')return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong>) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel</strong> : ton récap visuel de chaque mois et de chaque année (top créateurs, temps regardé, thème phare, coups de cœur), prêt à partager.</li><li><strong>Badge Revuu+</strong> : un tag premium discret sur ton profil et à côté de tes critiques.</li></ul>')
+ if(op==='export'){
+  const blob=new Blob([JSON.stringify(me,null,2)],{type:'application/json'})
+  const a=Object.assign(document.createElement('a'),{href:URL.createObjectURL(blob),download:'revuu-journal-'+today()+'.json'})
+  a.click();URL.revokeObjectURL(a.href)
+  return notify('Journal exporté en JSON.')
+ }
+ if(op==='toggleplus'){
+  me.plus=!me.plus
+  await save()
+  if(dlg.open&&lastRewind)openRewind(lastRewind.p.id,lastRewind.mode,lastRewind.shift)
+  return notify(me.plus?'Aperçu Revuu+ activé sur ton profil !':'Aperçu Revuu+ désactivé.')
+ }
+ if(op==='rewind'){
+  const parts=path.split('/')
+  return openRewind(parts[1],parts[2]||'month',Number(parts[3]||0))
+ }
+ if(op==='rewind-png')return downloadRewindPNG(lastRewind)
+ if(op==='rewind-copy'&&lastRewind){
+  const r=lastRewind
+  const txt='Mon Rewind Revuu ('+r.label+') : '+r.count+' vidéo'+(r.count>1?'s':'')+' ('+formatHours(r.totalMins)+')'+(r.topCreator?' · Créateur #1 : '+r.topCreator.name:'')+(r.topTheme?' · Thème : '+themeLabel(r.topTheme.id):'')+(r.favEntry?' · Coup de cœur : « '+r.favEntry.v.title+' »':'')
+  await navigator.clipboard?.writeText(txt).catch(()=>{})
+  return notify('Résumé Rewind copié !')
+ }
+ if(op==='review'){
+  await post('proposals/review',{state:id,handle:key})
+  await openModeration()
+  return render()
+ }
+ if(op==='more'||op==='prev'){limit=Math.max(24,limit+(op==='more'?24:-24));scrollTo(0,0);return render()}
+ if(op==='choose')return choose(id)
+ if(op==='propose')return form('propose','Suggérer une chaîne','<p>Indique son identifiant YouTube. La suggestion sera examinée avant toute inclusion au catalogue.</p><input name="value" maxlength="41" placeholder="@nomdelachaine" required>','Proposer')
+ if(op==='pick')return picker()
+ if(op==='pickpage')return suggest(Number(id))
+ if(op==='reply')return form('reply','Commenter','<input type="hidden" name="key" value="'+id+'"><textarea required name="value" placeholder="Ton commentaire"></textarea>','Publier')
+ if(op==='create')return form('create','Nouvelle liste','<input type="hidden" name="video" value="'+(id||'')+'"><input name="value" required maxlength="80" placeholder="Nom de ta liste">')
+ if(op==='edit')return form('edit','Mon profil','<input name="value" required maxlength="30" value="'+esc(me.name)+'"><textarea name="bio" maxlength="180" placeholder="Bio">'+esc(me.bio)+'</textarea>')
+ if(['later','seen','likes','fav','channels','follow','heart'].includes(op)){
+ if(op==='fav'&&me.fav.length>=4&&!me.fav.includes(id))return notify('Retire d’abord un de tes quatre favoris.')
+ toggle(me[op==='heart'?'hearts':op],id)
+ if(op==='seen'&&me.seen.includes(id))me.later=me.later.filter(x=>x!==id)
+ }else if(op==='remove'){
+ if(!confirm('Supprimer définitivement cette entrée ?'))return
+ me[id]=me[id].filter(l=>l.key!==key)
+ }else if(op==='item'||op==='up'){
+ let a=me.lists.find(l=>l.key===key).ids,i=a.indexOf(id)
+ if(op==='item')toggle(a,id);else if(i>0)[a[i-1],a[i]]=[a[i],a[i-1]]
+ }else{q='';return go(path)}
+ let open=dlg.dataset.video
+ await save()
+ if(dlg.open&&op==='item')choose(id)
+ else if(dlg.open&&open)video(V(open))
+}
+let suggestionTimer,sequence=0
+function picker(){
+ dlg.dataset.video=''
+ modal('<h2>Journaliser une vidéo</h2><form id="picker"><input type="search" autocomplete="off" placeholder="Titre ou nom de la chaîne" aria-label="Rechercher dans Revuu"></form><div id="suggestions" aria-live="polite"></div>')
+ $('#picker input').focus()
+ $('#picker input').oninput=()=>{clearTimeout(suggestionTimer);sequence++;suggestionTimer=setTimeout(()=>suggest(0),220)}
+ suggest(0)
+}
+async function suggest(page){
+ const field=$('#picker input'),area=$('#suggestions')
+ if(!area)return
+ const query=field.value.trim(),current=++sequence
+ let results=from(me.later.slice(0,8)),total=0
+ let info='À voir'
+ if(!query&&!results.length){results=from(picks.slice(0,6));info='La sélection Revuu'}
+ if(query){
+  area.innerHTML='<p>Recherche…</p>'
+  try{
+   const response=await fetch('/api/search?'+new URLSearchParams({q:query,page}))
+   const data=await response.json()
+   if(current!==sequence)return
+   results=data.results;total=data.total;results.forEach(addIndex)
+   info=total?total.toLocaleString('fr-FR')+' résultat'+(total>1?'s':''):'Aucune vidéo trouvée. Essaie un autre titre ou une chaîne.'
+  }catch{area.textContent='Recherche indisponible.';return}
+ }
+ area.innerHTML='<p>'+info+'</p>'+results.map(v=>b('log/'+v.id,img(v)+'<div>'+esc(v.title)+'<small>'+esc(v.channel)+' · '+esc(v.dur)+'</small></div>'+icon('plus'),'result')).join('')+
+ (page?b('pickpage/'+(page-1),'Précédent','chip'):'')+((page+1)*24<total?b('pickpage/'+(page+1),'Suivant','chip'):'')
+ icons();dlg.scrollTop=0
+}
+async function submit(f){
+ let d=Object.fromEntries(new FormData(f)),value=d.value?.trim()
+ if(f.id==='jump'){limit=24*Number(d.page);scrollTo(0,0);return render()}
+ if(f.id==='picker')return suggest(0)
+ if(f.id==='search'){q=d.query.trim();return go('explore')}
+ if(f.id==='authform'){
+  const path=d.mode==='signup'?'auth/signup':'auth/login'
+  const r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(d)})
+  const res=await r.json().catch(()=>({}))
+  if(!r.ok)return notify(res.error||'Erreur de connexion.')
+  dlg.close()
+  if(res.confirmRequired)return notify('Compte créé ! Vérifie ton email pour confirmer.')
+  await init()
+  return notify('Connecté en tant que '+res.email)
+ }
+ if(!value&&f.id!=='log')return notify('Ce champ est obligatoire.')
+ if(f.id==='propose'){
+  const r=await post('proposals',{handle:value}).catch(()=>null)
+  if(!r)return notify('Indique uniquement le @pseudo de la chaîne.')
+  if(r.added)pendingProposals++
+  dlg.close()
+  render()
+  return notify(r.added?'Suggestion enregistrée pour examen.':'Cette chaîne a déjà été proposée.')
+ }
+ let key=uid(),time=Date.now()
+ if(f.id==='edit'){me.name=value;me.bio=d.bio}
+ if(f.id==='log'){
+ let prev=me.logs.find(l=>l.key===d.key)
+ me.logs=[{key:d.key||key,time:prev?.time||time,id:d.video,date:d.date,value,tags:d.tags,rating:stars,spoiler:!!d.spoiler},...me.logs.filter(l=>l!==prev)]
+ if(!me.seen.includes(d.video))me.seen.unshift(d.video)
+ me.later=me.later.filter(i=>i!==d.video)
+ }
+ if(f.id==='create')me.lists.unshift({key,time,value,ids:d.video?[d.video]:[]})
+ if(f.id==='reply')me.comments.push({key,time,value,id:d.key})
+ await save();dlg.close()
+ if(f.id==='create')go('list/'+key)
+ else if(f.id==='log')notify('Ajouté au journal')
+ else if(f.id==='reply'&&dlg.dataset.video)video(V(dlg.dataset.video))
+}
+document.onclick=e=>{
+ let a=e.target.closest('[data-act]')?.dataset.act
+ if(!a)return
+ e.preventDefault()
+ if(!dlg.open)dlg.dataset.video=''
+ if(a.startsWith('video/'))dlg.dataset.video=a.split('/')[1]
+ act(a).catch(()=>notify('Action impossible, recharge la page.'))
+}
+document.onsubmit=e=>{e.preventDefault();submit(e.target).catch(()=>notify('Enregistrement impossible.'))}
+onhashchange=()=>{dlg.close();render()}
+document.onkeydown=e=>{if(e.key==='Escape')dlg.close()}
+async function init(){
+ const s=await (await fetch('/api/state?local=1')).json()
+ discovery=s.discovery
+ themesList=s.themes||[]
+ pendingProposals=s.pendingProposals||0
+ authInfo=s.auth||{enabled:false,email:''}
+ Object.values(discovery).flat().forEach(addIndex)
+ vids=s.videos
+ vids.forEach(addIndex)
+ people=s.people;me=P(s.id)
+ me.channels=me.channels.map(n=>n==='Le Grand JD'?'LE GRAND JD':n)
+ render()
+}
+init().catch(()=>main.innerHTML=empty('Chargement impossible. Actualise la page.'))
+onfocus=()=>{if(me&&!dlg.open&&document.activeElement.tagName!=='INPUT')init()}

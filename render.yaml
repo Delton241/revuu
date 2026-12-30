@@ -1,0 +1,22 @@
+services:
+  - type: web
+    name: revuu
+    runtime: docker
+    plan: free
+    region: frankfurt
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: HOST
+        value: 0.0.0.0
+      - key: PORT
+        value: 10000
+      - key: VIDEOS_DB
+        value: videos.beta.db
+      - key: CLOUD_PERSIST
+        value: "1"
+      - key: SUPABASE_URL
+        value: https://xeaiblfzioggtqadxhem.supabase.co
+      - key: SUPABASE_PUBLISHABLE_KEY
+        value: sb_publishable_-sQ3xi3ymIPeQtGfNTBizg_-E9U6Qg6
