@@ -892,8 +892,8 @@ async function act(path){
   if(requireAuth('Connecte-toi pour signaler un contenu.'))return
   const isProf=id==='profile'
   const motifs=isProf
-   ?['Photo de profil choquante ou inappropriée','Pseudo ou bio offensante / haineuse','Harcèlement ou intimidation','Usurpation d’identité','Spam ou faux compte']
-   :['Message insultant, haineux ou harcèlement','Spoiler non masqué','Spam ou publicité','Contenu choquant ou hors-sujet','Fausse information ou usurpation']
+   ?['Photo de profil choquante ou inappropriée','Pseudo ou bio offensante / haineuse','Commentaire ou message offensant','Harcèlement ou intimidation','Usurpation d’identité','Spam ou faux compte']
+   :['Commentaire offensant','Message insultant, haineux ou harcèlement','Spoiler non masqué','Spam ou publicité','Contenu choquant ou hors-sujet','Fausse information ou usurpation']
   return form('report',isProf?'Signaler ce profil':'Signaler ce contenu',
    '<input type="hidden" name="type" value="'+esc(id)+'"><input type="hidden" name="key" value="'+esc(key)+'">'+
    '<p style="margin:0 0 12px">Sélectionne un ou plusieurs motifs :</p>'+
