@@ -335,6 +335,27 @@ app.post('/api/save',async(req,res)=>{
  db.prepare('UPDATE profiles SET data=? WHERE token=?').run(JSON.stringify(u),req.key)
  res.json(rows('profiles'))
 })
+const chanAvatarCache=new Map()
+app.get('/api/channel-avatar/:cid',async(req,res)=>{
+ const cid=String(req.params.cid||'')
+ if(!/^UC[\w-]{22}$/.test(cid))return res.sendStatus(400)
+ const hit=chanAvatarCache.get(cid)
+ if(hit&&Date.now()-hit.at<86400000){
+  if(!hit.url)return res.sendStatus(404)
+  res.set('Cache-Control','public, max-age=86400')
+  return res.redirect(hit.url)
+ }
+ try{
+  const r=await fetch('https://www.youtube.com/channel/'+cid,{headers:{'User-Agent':'Mozilla/5.0','Cookie':'SOCS=CAISHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg'},signal:AbortSignal.timeout(4000)})
+  if(!r.ok){chanAvatarCache.set(cid,{url:'',at:Date.now()});return res.sendStatus(404)}
+  const html=await r.text()
+  const url=html.match(/<meta property="og:image" content="(https:\/\/yt3\.[^"]+)"/)?.[1]||''
+  chanAvatarCache.set(cid,{url,at:Date.now()})
+  if(!url)return res.sendStatus(404)
+  res.set('Cache-Control','public, max-age=86400')
+  return res.redirect(url)
+ }catch{return res.sendStatus(502)}
+})
 app.get('/api/thumb/:id',async(req,res)=>{
  const id=String(req.params.id||'')
  if(!/^[\w-]{11}$/.test(id))return res.sendStatus(400)

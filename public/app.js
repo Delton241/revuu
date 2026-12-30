@@ -112,7 +112,7 @@ function channelHeader(c,info){
  const tierInfo=info.tier?segments[info.tier]:null
  const pct=info.videoCount?Math.min(100,Math.round(info.seenCount*100/info.videoCount)):0
  const hours=Math.round((info.totalSeconds||0)/3600)
- return '<section class="channel-page"><div class="channel-hero'+(info.tier?' '+info.tier:'')+'"><div class="channel-top"><div class="channel-avatar">'+esc(c.slice(0,1).toUpperCase())+'</div><div class="channel-id"><h2>'+esc(c)+'</h2><div class="line wrap channel-sub">'+
+ return '<section class="channel-page"><div class="channel-hero'+(info.tier?' '+info.tier:'')+'"><div class="channel-top"><div class="channel-avatar"><span>'+esc(c.slice(0,1).toUpperCase())+'</span><img src="/api/channel-avatar/'+esc(info.channelId)+'" alt="" onerror="this.remove()"></div><div class="channel-id"><h2>'+esc(c)+'</h2><div class="line wrap channel-sub">'+
  (info.handle?'<span>'+esc(info.handle)+'</span>':'')+
  (info.subscribers?'<span title="Relevé du '+esc(info.asOf||'')+'">'+numberFR(info.subscribers)+' abonnés</span>':'')+
  (tierInfo?'<span class="tier-badge '+info.tier+'">'+icon(tierInfo[2])+tierInfo[0]+'</span>':'')+
