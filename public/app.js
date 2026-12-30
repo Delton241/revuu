@@ -41,7 +41,7 @@ const PRESET_AVATARS=[
  ['/avatars/ninja.jpg','Ninja']
 ]
 const avatarContent=p=>p?.avatar?'<img src="'+esc(p.avatar)+'" alt="">':esc((p?.name||'?').slice(0,1).toUpperCase())
-const avatar=p=>b('profile/'+p.id,avatarContent(p),'avatar',p.name)
+const avatar=p=>b('profile/'+p.id,avatarContent(p),'avatar'+(p?.plus?' plus-ring':''),p.name)
 const person=p=>avatar(p)+b('profile/'+p.id,esc(p.name))+plusTag(p)
 const chip=(a,l,on)=>b(a,esc(l),on?'chip active':'chip')
 const channel=v=>b('channel/'+v.channel,esc(v.channel),'muted')
@@ -256,7 +256,7 @@ function social(x){
   btn('heart/'+x.key,'heart',String(hearts),me.hearts.includes(x.key)?'lime':'','J’aime')+
   btn('reply/'+x.key,'message-circle',totalReplies?totalReplies+' réponse'+(totalReplies>1?'s':''):'Répondre','','Répondre')+
   (x.rating||x.value?btn('share-review/'+x.key,'image','','','Partager en image'):'')+
-  (x.user===me&&x.id?btn('log/'+x.id+'/'+x.key,'pencil','','','Modifier')+btn('remove/logs/'+x.key,'trash-2','','','Supprimer'):'')+
+  (x.user===me&&x.id?btn('pinlog/'+x.key,'pin',me.pinnedLog===x.key?'Épinglée':'',me.pinnedLog===x.key?'lime':'','Épingler sur mon profil')+btn('log/'+x.id+'/'+x.key,'pencil','','','Modifier')+btn('remove/logs/'+x.key,'trash-2','','','Supprimer'):'')+
   (x.user!==me?btn('report/review/'+x.key,'flag','','report-btn','Signaler'):'')+
  '</div>'+renderThread(x.key,allC,0)
 }
@@ -389,9 +389,12 @@ function drawRewindStage(){
  const ws=RevuuRewind.windowStatus(st.mode)
  const livePill=ws.open?'<span class="rw-pill-live">Ouvert · J-'+ws.daysLeft+'</span>':(st.preview?'<span class="rw-pill-live">Aperçu</span>':'')
  const progress='<div class="rw-progress">'+slides.map((_,i)=>'<button class="rw-prog-seg'+(i<idx?' done':i===idx?' now':'')+'" data-act="rewind-goto/'+i+'" title="Slide '+(i+1)+'"><i></i></button>').join('')+'</div>'
+ const canNext=st.shift<0
+ const periodNav='<div class="rw-per-nav">'+btn('rewind-shift/-1','chevron-left','','square','Période précédente')+'<span>'+esc(r.label)+'</span>'+(canNext?btn('rewind-shift/1','chevron-right','','square','Période suivante'):'<span class="square disabled">'+icon('chevron-right')+'</span>')+'</div>'
  const topbar='<div class="rw-topbar"><div class="rw-top-meta"><span class="rewind-brand">revuu</span>'+livePill+'</div><div class="rw-mode-switch">'+
   btn('rewind-switch/month','calendar','Mensuel',st.mode==='month'?'chip active':'chip')+
   btn('rewind-switch/year','sparkles','Annuel',st.mode==='year'?'chip active':'chip')+
+  periodNav+
  '</div>'+btn('rewind-close','x','','square rw-close','Fermer')+'</div>'
  const nav=slides.length>1?'<div class="rw-nav">'+
   (idx>0?btn('rewind-prev','arrow-left','Précédent','glass'):'<span></span>')+
@@ -416,7 +419,7 @@ function renderRewindRoute(uidParam,mode='month',shift=0,forcePreview=false){
  const m=mode==='year'?'year':'month'
  const ws=RevuuRewind.windowStatus(m)
  const hasPlus=!authInfo.cloud||Boolean(p.plus)
- const allowed=hasPlus&&(ws.open||(forcePreview&&!authInfo.cloud))
+ const allowed=hasPlus
  rewindState={uid:p.id,mode:m,shift,slide:0,preview:!ws.open,data:null,slides:[]}
  if(!allowed){
   main.innerHTML=RevuuRewind.renderLockedHtml(p,ws,rewindHelpers())
@@ -556,6 +559,30 @@ function affinityBetween(a,b){
  }
  return {pct,shared:shared.length}
 }
+function openTasteDuel(other){
+ if(!other||other===me)return
+ if(authInfo.cloud&&!me.plus){
+  return modal('<h2>Duel de goûts · Revuu+</h2><p>Compare tes notes, tes vidéos cultes en commun et tes plus gros désaccords avec <strong>'+esc(other.name)+'</strong> grâce à Revuu+.</p><div style="margin-top:18px">'+btn('plusinfo','crown','Découvrir Revuu+ (1,99 €/mois)','primary full')+'</div>')
+ }
+ const aff=affinityBetween(me,other)
+ const aMap=new Map(),bMap=new Map()
+ for(const l of me.logs)if(l.rating&&!aMap.has(l.id))aMap.set(l.id,l.rating)
+ for(const l of other.logs)if(l.rating&&!bMap.has(l.id))bMap.set(l.id,l.rating)
+ const bothRated=[...aMap.keys()].filter(id=>bMap.has(id)).map(id=>({v:V(id),a:aMap.get(id),b:bMap.get(id),diff:Math.abs(aMap.get(id)-bMap.get(id))})).filter(x=>x.v)
+ const loves=bothRated.filter(x=>x.a>=4&&x.b>=4).sort((x,y)=>(y.a+y.b)-(x.a+x.b)).slice(0,3)
+ const clash=[...bothRated].sort((x,y)=>y.diff-x.diff)[0]||null
+ const aCh=new Set(me.seen.map(V).filter(Boolean).map(v=>v.channel))
+ const sharedCh=[...new Set(other.seen.map(V).filter(Boolean).map(v=>v.channel).filter(c=>aCh.has(c)))].slice(0,6)
+ const verdict=!aff?'Regardez encore quelques vidéos en commun pour calculer votre duel !':aff.pct>=80?'Âmes sœurs YouTube — même algorithme, même passion.':aff.pct>=60?'Très bonne entente — quelques débats sains en perspective.':aff.pct>=40?'Goûts complémentaires — parfait pour se recommander des pépites.':'Opposés magnétiques — vos soirées débats doivent être épiques.'
+ modal('<h2>Duel de goûts</h2>'+
+  '<div class="duel-head"><div class="duel-u"><div class="avatar'+(me.plus?' plus-ring':'')+'">'+avatarContent(me)+'</div><b>'+esc(me.name)+'</b></div>'+
+  '<div class="duel-score"><strong>'+(aff?aff.pct+'%':'—')+'</strong><span>'+(aff?aff.shared+' en commun':'Peu en commun')+'</span></div>'+
+  '<div class="duel-u"><div class="avatar'+(other.plus?' plus-ring':'')+'">'+avatarContent(other)+'</div><b>'+esc(other.name)+'</b></div></div>'+
+  '<p class="duel-verdict">'+esc(verdict)+'</p>'+
+  (loves.length?'<h3 class="duel-sub">Coups de cœur en commun</h3><div class="duel-list">'+loves.map(x=>b('video/'+x.v.id,'<b>'+esc(x.v.title)+'</b><span>★ '+x.a+' vs ★ '+x.b+'</span>','duel-row')).join('')+'</div>':'')+
+  (clash&&clash.diff>=1?'<h3 class="duel-sub">Plus gros désaccord</h3><div class="duel-clash">'+b('video/'+clash.v.id,'<b>'+esc(clash.v.title)+'</b><span>Toi : ★ '+clash.a+' · '+esc(other.name)+' : ★ '+clash.b+'</span>','duel-row')+'</div>':'')+
+  (sharedCh.length?'<h3 class="duel-sub">Créateurs en commun</h3><div class="line wrap">'+sharedCh.map(c=>b('channel/'+c,esc(c),'chip')).join('')+'</div>':''))
+}
 function computeBadges(p){
  const logs=p.logs||[],seen=p.seen||[]
  const allIds=[...new Set([...seen,...logs.map(l=>l.id)])]
@@ -604,7 +631,7 @@ function profile(p,tab=''){
  const plusAction=authInfo.stripe?(me.plus?btn('stripe-portal','crown','Revuu+','plus-btn active','Gérer mon abonnement'):btn('plusinfo','crown','Revuu+','plus-btn','Découvrir Revuu+ (1,99 €/mois)')):''
  const actions=own
   ?btn('edit','pencil','Modifier','glass')+btn('rewind/'+p.id+'/month/0','sparkles','Rewind','chip')+plusAction+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+(authInfo.enabled&&authInfo.email?btn('logout','log-out','','square','Déconnexion'):'')
-  :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre',me.follow.includes(p.id)?'glass':'primary')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
+  :btn('follow/'+p.id,me.follow.includes(p.id)?'check':'user-plus',me.follow.includes(p.id)?'Suivi':'Suivre',me.follow.includes(p.id)?'glass':'primary')+(!isGuest()?btn('duel/'+p.id,'swords','Comparer','chip','Duel de goûts'):'')+btn('share/profile/'+p.id,'share-2','','square','Partager ce profil')+btn('report/profile/'+p.id,'flag','','square report-btn','Signaler ce profil')
  const tabs=[
   ['','Favoris',p.fav.length],
   ['logs','Journal',logs.length],
@@ -625,8 +652,11 @@ function profile(p,tab=''){
   if(own&&slots.length<maxFav){
    for(let i=slots.length;i<maxFav;i++)slots.push(b('explore','<span>'+icon('plus')+'<b>Ajouter un favori</b></span>','fav-slot','Explorer pour épingler'))
   }
+  const pinnedEntry=p.pinnedLog?logs.find(l=>l.key===p.pinnedLog):null
+  const pinnedBlock=pinnedEntry?'<div class="pinned-wrap"><div class="row" style="margin:18px 0 10px"><h3>'+icon('pin')+' Critique épinglée</h3></div>'+reviews([pinnedEntry])+'</div>':''
   favBlock='<div class="row" style="margin:18px 0 12px"><h3>Top '+maxFav+' favoris</h3><div class="line" style="margin:0">'+(own&&!p.plus?btn('plusinfo','crown','Passer au Top 8','chip'):'')+(favVids.length?btn('share-top4/'+p.id,'image','Partager (PNG)','chip'):'')+'</div></div>'+
    (slots.length?'<div class="grid fav-grid">'+slots.join('')+'</div>':empty('Aucun favori épinglé pour le moment.'))+
+   pinnedBlock+
    badgesShowcase(p)+
    title('Activité récente')+(logs.length?reviews(logs.slice(0,5)):(own?'<div class="empty-cta"><p>Ton journal est encore vide.</p><div class="line wrap">'+btn('quickrate','zap','Notation rapide','primary')+btn('explore','compass','Explorer','glass')+'</div></div>':empty('Aucune entrée pour le moment.')))
  }
@@ -650,7 +680,7 @@ function profile(p,tab=''){
  const pBanner=p.banner?'<div class="profile-banner-bg"><img src="https://i.ytimg.com/vi/'+esc(p.banner)+'/hqdefault.jpg" alt=""></div>':''
  const socialRow='<div class="profile-social-row">'+b('profile/'+p.id+'/followers','<b>'+numberFR(followers)+'</b> abonné'+(followers>1?'s':''),'p-soc-link')+'<span>·</span>'+b('profile/'+p.id+'/follow','<b>'+numberFR(followingUsers.length)+'</b> abonnement'+(followingUsers.length>1?'s':''),'p-soc-link')+'</div>'
  const uniqueCreators=new Set(allIds.map(V).filter(Boolean).map(v=>v.channel)).size
- return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges"><span class="affinity-pill" title="Compatibilité de goûts">'+icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun</span></div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar'+(p.plus?' plus-ring':'')+'">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges">'+b('duel/'+p.id,icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun','affinity-pill','Lancer le duel de goûts')+'</div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
  '<div class="profile-kpis"><div><b>'+numberFR(allIds.length)+'</b><span>Vues</span></div><div><b>'+numberFR(uniqueCreators)+'</b><span>Créateurs</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(p.lists.length))+'</b><span>'+(avg?'Moyenne':'Liste'+(p.lists.length>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
@@ -954,7 +984,7 @@ async function act(path){
   const cta=authInfo.stripe
    ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):'<div class="plus-plans">'+btn('stripe-checkout/month','crown','1,99 € / mois','glass full')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary full'):'')+'</div>')
    :(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver Revuu+ (test)':'Tester Revuu+ (local)','primary full'):'')
-  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel exclusif</strong> : ton récap animé façon Spotify Wrapped (du 1er au 5 chaque mois et du 1er au 14 janvier), exportable en PNG.</li><li><strong>Bannière & couleur de profil</strong> : personnalise le fond et la teinte signature de ta page.</li><li><strong>Top 8 favoris</strong> : épingle jusqu’à 8 vidéos cultes (au lieu de 4).</li><li><strong>Calendrier 365 jours & séries</strong> : ta heatmap d’activité façon GitHub + record de streak.</li><li><strong>Notes privées</strong> : garde tes timestamps et mémos privés sur chaque vidéo.</li><li><strong>Photo perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
+  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel + Archives illimitées</strong> : tes récaps animés et tous tes anciens mois/années accessibles toute l’année, exportables en PNG.</li><li><strong>Duel de goûts entre amis</strong> : compare tes coups de cœur et tes plus gros désaccords de notes avec n’importe quel membre.</li><li><strong>Bannière, couleur de profil & anneau prestige</strong> : personnalise le fond, la teinte et la bordure animée de ton avatar.</li><li><strong>Top 8 favoris & critique épinglée</strong> : mets en avant 8 vidéos cultes et épingle ta meilleure critique en haut du profil.</li><li><strong>Calendrier 365 jours, séries & notes privées</strong> : heatmap façon GitHub + timestamps privés sur chaque vidéo.</li><li><strong>Photo de profil perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
  }
  if(op==='export'){
   if(requireAuth())return
@@ -981,6 +1011,18 @@ async function act(path){
  if(op==='rewind-switch'){
   const newMode=id==='year'?'year':'month'
   return go('rewind/'+(rewindState.uid||me.id)+'/'+newMode+'/0'+(rewindState.preview?'/preview':''))
+ }
+ if(op==='rewind-shift'){
+  const nextShift=Math.min(0,(rewindState.shift||0)+Number(id||0))
+  return go('rewind/'+(rewindState.uid||me.id)+'/'+(rewindState.mode||'month')+'/'+nextShift+(rewindState.preview?'/preview':''))
+ }
+ if(op==='duel'){return openTasteDuel(P(id))}
+ if(op==='pinlog'){
+  if(requireAuth())return
+  if(authInfo.cloud&&!me.plus)return act('plusinfo')
+  me.pinnedLog=me.pinnedLog===id?'':id
+  await save()
+  return notify(me.pinnedLog?'Critique épinglée sur ton profil !':'Critique désépinglée.')
  }
  if(op==='rewind-preview'){
   return go('rewind/'+(rewindState.uid||me.id)+'/'+(rewindState.mode||'month')+'/0/preview')

@@ -320,8 +320,9 @@ app.get('/api/search',async(req,res)=>{
 app.post('/api/save',async(req,res)=>{
  if(CLOUD&&!req.sb)return res.status(401).json({error:'Connecte-toi pour enregistrer ton journal.'})
  let u=req.body
- if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
+ if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent'||k==='pinnedLog')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
+ if(u.pinnedLog!==undefined&&(typeof u.pinnedLog!=='string'||u.pinnedLog.length>64))return res.sendStatus(400)
  if(u.accent!==undefined&&(typeof u.accent!=='string'||(u.accent&&!/^#[0-9a-fA-F]{6}$/.test(u.accent))))return res.sendStatus(400)
  if(u.banner!==undefined&&(typeof u.banner!=='string'||u.banner.length>32))return res.sendStatus(400)
  if(u.notes!==undefined){
