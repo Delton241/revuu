@@ -71,7 +71,7 @@ def main():
         if not is_norm and rdb:
             targets = followed_channels(vdb, rdb)
         if not targets:
-            targets = vdb.execute('SELECT channelId, name FROM channels LIMIT 120').fetchall() if is_norm else vdb.execute('SELECT channelId, channel FROM library GROUP BY channelId LIMIT 10').fetchall()
+            targets = vdb.execute('SELECT channelId, name FROM channels').fetchall() if is_norm else vdb.execute('SELECT channelId, channel FROM library GROUP BY channelId LIMIT 10').fetchall()
 
     if args.limit > 0:
         targets = targets[:args.limit]
@@ -85,7 +85,7 @@ def main():
     added = 0
     errors = 0
 
-    with cf.ThreadPoolExecutor(6) as pool:
+    with cf.ThreadPoolExecutor(10) as pool:
         for chid, entries, err in pool.map(fetch_feed, [c for c, _ in targets]):
             if err:
                 errors += 1
