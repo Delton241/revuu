@@ -91,7 +91,7 @@ const AVATARS=['/avatars/beret.jpg','/avatars/popcorn.jpg','/avatars/gamer.jpg',
 const defaultHandle=id=>'Cinéphile '+String(id||'').slice(0,4)
 const normName=s=>String(s||'').trim().normalize('NFKC').toLowerCase()
 const sanitizePeople=(list,selfId)=>list.map(p=>{
- const {stripeCustomer,...pub}=p
+ const {stripeCustomer,taste,...pub}=p
  return p.id===selfId?pub:{...pub,email:undefined,notes:undefined,needsPseudo:undefined}
 })
 function makeProfile(id,name,email='',avatar='',needsPseudo=false){
@@ -332,7 +332,7 @@ app.get('/api/search',async(req,res)=>{
 app.post('/api/save',async(req,res)=>{
  if(CLOUD&&!req.sb)return res.status(401).json({error:'Connecte-toi pour enregistrer ton journal.'})
  let u=req.body
- if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='stripeCustomer'?false:(k==='plus'||k==='needsPseudo')?(u[k]!==undefined&&typeof u[k]!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent'||k==='pinnedLog')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
+ if(u.id!==req.user.id||Object.keys(req.user).some(k=>(k==='stripeCustomer'||k==='taste')?false:(k==='plus'||k==='needsPseudo')?(u[k]!==undefined&&typeof u[k]!=='boolean'):(k==='goal')?(u.goal!==undefined&&typeof u.goal!=='number'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent'||k==='pinnedLog'||k==='mood')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
  if(u.needsPseudo!==undefined&&typeof u.needsPseudo!=='boolean')return res.sendStatus(400)
  u.name=String(u.name||'').trim().slice(0,30)
@@ -340,6 +340,14 @@ app.post('/api/save',async(req,res)=>{
  if(u.pinnedLog!==undefined&&(typeof u.pinnedLog!=='string'||u.pinnedLog.length>64))return res.sendStatus(400)
  if(u.accent!==undefined&&(typeof u.accent!=='string'||(u.accent&&!/^#[0-9a-fA-F]{6}$/.test(u.accent))))return res.sendStatus(400)
  if(u.banner!==undefined&&(typeof u.banner!=='string'||u.banner.length>32))return res.sendStatus(400)
+ if(u.mood!==undefined&&(typeof u.mood!=='string'||!['','cinema','gold','neon'].includes(u.mood)))return res.sendStatus(400)
+ if(u.goal!==undefined&&(!Number.isInteger(u.goal)||u.goal<0||u.goal>5000))return res.sendStatus(400)
+ if(CLOUD&&!req.user.plus){
+  u.accent=req.user.accent||''
+  u.banner=req.user.banner||''
+  u.mood=req.user.mood||''
+  u.goal=req.user.goal||0
+ }
  if(u.notes!==undefined){
   if(!u.notes||typeof u.notes!=='object'||Array.isArray(u.notes))return res.sendStatus(400)
   for(const [nk,nv] of Object.entries(u.notes))if(typeof nv!=='string'||nv.length>500)u.notes[nk]=String(nv||'').slice(0,500)
@@ -359,6 +367,7 @@ app.post('/api/save',async(req,res)=>{
   const existing=CLOUD?await cloudPeople():rows('profiles')
   if(existing.some(p=>p.id!==req.user.id&&normName(p.name)===normName(u.name)))return res.status(409).json({error:'Ce pseudo est déjà pris.'})
  }
+ u.taste=library.buildTasteProfile(u)
  if(CLOUD){
   const r=await sbRest('/member_state',{method:'POST',jwt:req.sb.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:req.sb.user.id,data:u}})
   if(!r.ok)return res.status(500).send('Erreur sauvegarde Supabase')

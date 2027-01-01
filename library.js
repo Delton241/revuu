@@ -297,25 +297,105 @@ const longPool=isNorm
  ?lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
  :lib.prepare('SELECT '+cols+' FROM library WHERE seconds>=3600 AND position<5 ORDER BY position, rowid LIMIT 400')
 const sampleLong=()=>longPool.all().map(hydrate)
-function surprise({theme,dur},me){
+function buildTasteProfile(user){
  checkVersion()
+ const themes={},chans={},durBuckets={meal:0,medium:0,long:0}
+ let ratedCount=0
+ const add=(v,w)=>{
+  if(!v||!w)return
+  if(v.channelId)chans[v.channelId]=(chans[v.channelId]||0)+w
+  const inf=channelsMeta.info(v.channelId)
+  for(const t of inf.themes||[])themes[t]=(themes[t]||0)+w
+  if(w>0&&v.dur){
+   const sec=v.dur.split(':').reduce((s,n)=>60*s+Number(n),0)
+   if(sec>=600&&sec<=1500)durBuckets.meal+=w
+   else if(sec>1500&&sec<3600)durBuckets.medium+=w
+   else if(sec>=3600)durBuckets.long+=w
+  }
+ }
+ for(const l of user?.logs||[]){
+  if(l&&l.id&&l.rating!==undefined&&l.rating!==null&&l.rating!==''){
+   const r=Number(l.rating)
+   if(!Number.isNaN(r)){
+    ratedCount++
+    const v=find(l.id)
+    if(v)add(v,r-2.5)
+   }
+  }
+ }
+ for(const id of user?.fav||[]){const v=find(id);if(v)add(v,1.5)}
+ for(const id of user?.likes||[]){const v=find(id);if(v)add(v,1.0)}
+ const topThemes=Object.fromEntries(Object.entries(themes).sort((a,b)=>Math.abs(b[1])-Math.abs(a[1])).slice(0,12).map(([k,v])=>[k,Math.round(v*10)/10]))
+ const chEntries=Object.entries(chans)
+ const posCh=chEntries.filter(([,v])=>v>0).sort((a,b)=>b[1]-a[1]).slice(0,20)
+ const negCh=chEntries.filter(([,v])=>v<0).sort((a,b)=>a[1]-b[1]).slice(0,10)
+ const topChans=Object.fromEntries([...posCh,...negCh].map(([k,v])=>[k,Math.round(v*10)/10]))
+ const bestDur=Object.entries(durBuckets).sort((a,b)=>b[1]-a[1])[0]
+ return {themes:topThemes,channels:topChans,dur:bestDur&&bestDur[1]>0?bestDur[0]:'',ratedCount,updatedAt:Date.now()}
+}
+function surprise({theme,dur,mode},me){
+ checkVersion()
+ const usePrefs=mode==='prefs'
+ const taste=usePrefs?(me?.taste&&me.taste.updatedAt?me.taste:buildTasteProfile(me)):null
+ const hasTaste=Boolean(taste&&(Object.keys(taste.themes||{}).length||Object.keys(taste.channels||{}).length))
  const conditions=['seconds>=300','position<15'],params=[]
  if(dur==='meal')conditions.push('seconds BETWEEN 600 AND 1500')
  else if(dur==='medium')conditions.push('seconds BETWEEN 1500 AND 3600')
  else if(dur==='long')conditions.push('seconds>=3600')
- if(theme){
-  const ids=channelsMeta.channelsForTheme(String(theme))
+ let targetTheme=theme||''
+ let prefChIds=[]
+ if(targetTheme){
+  prefChIds=channelsMeta.channelsForTheme(String(targetTheme))
+ }else if(usePrefs&&hasTaste){
+  const posThemes=Object.entries(taste.themes||{}).filter(([,s])=>s>0).sort((a,b)=>b[1]-a[1]).slice(0,3)
+  const posChans=Object.entries(taste.channels||{}).filter(([,s])=>s>0).sort((a,b)=>b[1]-a[1]).slice(0,12).map(([cid])=>cid)
+  const poolSet=new Set(posChans)
+  for(const [tid] of posThemes)for(const cid of channelsMeta.channelsForTheme(tid))poolSet.add(cid)
+  prefChIds=[...poolSet]
+ }
+ if(prefChIds.length){
   if(isNorm){
-   const cids=ids.map(id=>cidByChannelId.get(id)).filter(x=>x!==undefined)
+   const cids=prefChIds.map(id=>cidByChannelId.get(id)).filter(x=>x!==undefined)
    if(cids.length){conditions.push('cid IN (SELECT value FROM json_each(?))');params.push(JSON.stringify(cids))}
-  }else if(ids.length){
-   conditions.push('channelId IN (SELECT value FROM json_each(?))');params.push(JSON.stringify(ids))
+  }else{
+   conditions.push('channelId IN (SELECT value FROM json_each(?))');params.push(JSON.stringify(prefChIds))
   }
  }
- const seen=new Set(me.seen||[])
- const rows=lib.prepare('SELECT '+cols+' FROM library WHERE '+conditions.join(' AND ')+' ORDER BY RANDOM() LIMIT 24').all(...params).map(hydrate)
+ const seen=new Set(me?.seen||[])
+ const lim=usePrefs&&hasTaste?60:24
+ const rows=lib.prepare('SELECT '+cols+' FROM library WHERE '+conditions.join(' AND ')+' ORDER BY RANDOM() LIMIT '+lim).all(...params).map(hydrate)
  const cleanList=rows.filter(v=>v&&!seen.has(v.id)&&!/\b(vod|livestream|rediffusion|replay|live)\b/i.test(v.title))
- const pick=cleanList[0]||rows[0]||null
- return pick?spotlight.decorate(pick):null
+ let pick=null,why=''
+ if(usePrefs&&hasTaste&&cleanList.length){
+  const scored=cleanList.map(v=>{
+   const chScore=taste.channels?.[v.channelId]||0
+   if(chScore<=-1.5)return {v,score:-999,topTheme:''}
+   const inf=channelsMeta.info(v.channelId)
+   let tScore=0,bestT='',bestTS=0
+   for(const t of inf.themes||[]){
+    const s=taste.themes?.[t]||0
+    tScore+=s
+    if(s>bestTS){bestTS=s;bestT=t}
+   }
+   let durBonus=0
+   if(!dur&&taste.dur&&v.dur){
+    const sec=v.dur.split(':').reduce((s,n)=>60*s+Number(n),0)
+    if((taste.dur==='meal'&&sec>=600&&sec<=1500)||(taste.dur==='medium'&&sec>1500&&sec<3600)||(taste.dur==='long'&&sec>=3600))durBonus=0.8
+   }
+   return {v,score:chScore*1.4+tScore+durBonus+Math.random()*2.5,topTheme:bestT,chScore}
+  }).filter(x=>x.score>-500).sort((a,b)=>b.score-a.score)
+  const top=scored.slice(0,Math.min(5,scored.length))
+  const chosen=top[Math.floor(Math.random()*top.length)]||null
+  if(chosen){
+   pick=chosen.v
+   const thLbl=channelsMeta.THEMES.find(t=>t.id===chosen.topTheme)?.label
+   why=chosen.chScore>1?'Parce que tu aimes '+pick.channel:(thLbl?'Selon tes goûts · '+thLbl:'Selon tes goûts')
+  }
+ }
+ if(!pick)pick=cleanList[0]||rows[0]||null
+ if(!pick)return null
+ const out=spotlight.decorate(pick)
+ if(usePrefs)out._why=why||(hasTaste?'Selon tes goûts':'Note quelques vidéos pour affiner tes préférences')
+ return out
 }
-module.exports={find,search,sample,sampleLong,channelStats,indexedChannels,refreshChannelRSS,surprise}
+module.exports={find,search,sample,sampleLong,channelStats,indexedChannels,refreshChannelRSS,surprise,buildTasteProfile}

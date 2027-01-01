@@ -21,7 +21,6 @@ for(const page of [a,b]){
  assert.equal(await page.locator('.showcase').count(),3)
  assert.equal(await page.locator('.showcase article').count(),15)
  assert.equal(await page.locator('.place').count(),0)
- assert(await page.locator('.theme-card').count()>=6)
  const first=await page.locator('.rising .name').first().textContent()
  await click(page,'.rising .tools .square')
  assert.notEqual(await page.locator('.rising .name').first().textContent(),first)

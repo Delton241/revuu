@@ -145,7 +145,7 @@ function home(){
  const longList=(discovery.longEvening&&discovery.longEvening.length?discovery.longEvening:vids.filter(v=>mins(v)>=60&&!features.includes(v.id)&&!picks.slice(0,5).includes(v.id))).slice(0,5)
  const rwBanner=!isGuest()&&window.RevuuRewind?RevuuRewind.eventBanner(me,{icon,btn}):''
  return (v?'<div class="hero">'+img(v,true)+'<div class="copy"><label>'+icon('sparkles')+' À LA UNE</label><h1>'+esc(v.title.split(' (ok')[0])+'</h1><div class="line">'+channel(v)+' · '+icon('clock-3')+v.dur+'</div><div class="line">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('log/'+v.id,'star','Noter','glass')+later(v)+'</div></div><div class="slider">'+activeHero.map((hv,i)=>b('slide/'+i,'<img src="https://i.ytimg.com/vi/'+esc(hv.id)+'/mqdefault.jpg" alt="">',hero%activeHero.length===i?'dot current':'dot','Sélection '+(i+1)+' : '+hv.title)).join('')+'</div></div>':'')+
- themeStrip()+rwBanner+onboard+myLater+friendsBlock+
+ rwBanner+onboard+myLater+friendsBlock+
  '<section class="pop-sec sec-picks"><div class="row"><h2><i class="sec-ico">'+icon('sparkles')+'</i>La sélection Revuu</h2><div class="line">'+btn('surprise','dices','Quoi regarder ?','chip')+btn('explore','arrow-up-right','Tout explorer','link')+'</div></div>'+grid(from(picks.slice(0,5)))+'</section>'+
  showcase('rising',ranking)+showcase('talent',ranking)+
  '<section class="pop-sec sec-long"><div class="row"><h2><i class="sec-ico">'+icon('moon')+'</i>Pour une longue soirée</h2>'+chip('explore/long','Plus d’une heure',false)+'</div>'+grid(longList)+'</section>'+
@@ -327,6 +327,10 @@ function statsView(p,logs,ratings){
   if(v&&byCreator.has(v.channel))byCreator.get(v.channel).ratings.push(l.rating)
  }
  const topCreators=[...byCreator.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins).slice(0,6)
+ const topRatedCreators=[...byCreator.values()].filter(c=>c.ratings.length).map(c=>({...c,avg:c.ratings.reduce((x,y)=>x+y,0)/c.ratings.length})).sort((a,b)=>b.avg-a.avg||b.ratings.length-a.ratings.length).slice(0,6)
+ const filmsEq=totalMins>=60?(totalMins>=2880?(totalMins/1440).toFixed(1).replace('.',',')+' j non-stop':'comme '+numberFR(Math.max(1,Math.round(totalMins/120)))+' film'+(Math.round(totalMins/120)>1?'s':'')):''
+ const fives=ratings.filter(l=>l.rating===5).length
+ const raterProfile=ratings.length?(avgRating>=4.3?['Public enthousiaste','Généreux et passionné']:avgRating>=3.7?['Bienveillant curieux','Apprécie la qualité']:avgRating>=3.0?['Critique équilibré','Juste et nuancé']:['Critique exigeant','Difficile à convaincre']):null
  const topThemes=[...byTheme.values()].sort((a,b)=>b.count-a.count||b.mins-a.mins)
  const maxTheme=topThemes[0]?.count||1
  const months=[]
@@ -350,18 +354,19 @@ function statsView(p,logs,ratings){
  const maxDist=Math.max(1,...dist.map(d=>d.n))
  const tierTotal=byTier.rising+byTier.talent+byTier.established
  return '<div class="stats-kpis">'+
- '<div class="stat-card"><b>'+formatHours(totalMins)+'</b><span>Temps regardé</span></div>'+
+ '<div class="stat-card"><b>'+formatHours(totalMins)+'</b><span>Temps regardé'+(filmsEq?' · '+filmsEq:'')+'</span></div>'+
  '<div class="stat-card"><b>'+numberFR(videos.length)+'</b><span>Vidéos · '+numberFR(byCreator.size)+' créateurs</span></div>'+
  '<div class="stat-card"><b>'+(avgRating?'★ '+avgRating.toFixed(2)+'/5':'—')+'</b><span>'+(ratings.length?ratings.length+' note'+(ratings.length>1?'s':''):'Aucune note')+'</span></div>'+
  '<div class="stat-card"><b>'+(avgMins?avgMins+' min':'—')+'</b><span>Durée moyenne</span></div>'+
  '</div>'+
  '<div class="stats-grid">'+
- '<div class="stats-panel"><h3>Répartition des notes</h3>'+(ratings.length?'<div class="hist">'+dist.map(d=>'<div class="hist-col" title="★ '+d.r+' : '+d.n+'"><span class="hist-n">'+(d.n||'')+'</span><div class="hist-bar"><i style="height:'+Math.round(d.n*100/maxDist)+'%"></i></div><span class="hist-lbl">'+(d.r%1===0?d.r:'')+'</span></div>').join('')+'</div>':empty('Note des vidéos pour voir ton profil de notation.'))+'</div>'+
+ '<div class="stats-panel"><div class="row" style="margin:0 0 10px"><h3>Répartition des notes</h3>'+(raterProfile?'<span class="rater-pill" title="'+esc(raterProfile[1])+'">'+esc(raterProfile[0])+(fives?' · '+Math.round(fives*100/ratings.length)+'% de 5★':'')+'</span>':'')+'</div>'+(ratings.length?'<div class="hist">'+dist.map(d=>'<div class="hist-col" title="★ '+d.r+' : '+d.n+'"><span class="hist-n">'+(d.n||'')+'</span><div class="hist-bar"><i style="height:'+Math.round(d.n*100/maxDist)+'%"></i></div><span class="hist-lbl">'+(d.r%1===0?d.r:'')+'</span></div>').join('')+'</div>':empty('Note des vidéos pour voir ton profil de notation.'))+'</div>'+
  '<div class="stats-panel"><h3>Activité sur 6 mois</h3><div class="hist">'+months.map(m=>'<div class="hist-col" title="'+m.label+' : '+m.count+' visionnage(s)"><span class="hist-n">'+(m.count||'')+'</span><div class="hist-bar violet"><i style="height:'+Math.round(m.count*100/maxMonth)+'%"></i></div><span class="hist-lbl">'+esc(m.label)+'</span></div>').join('')+'</div></div>'+
  '<div class="stats-panel"><h3>Top créateurs regardés</h3>'+(topCreators.length?'<div class="bar-list">'+topCreators.map(c=>{
   const cAvg=c.ratings.length?c.ratings.reduce((x,y)=>x+y,0)/c.ratings.length:0
   return '<div class="creator-stat-row">'+b('channel/'+c.name,esc(c.name),'creator-stat-name')+'<span class="creator-stat-meta">'+c.count+' vidéo'+(c.count>1?'s':'')+(c.mins?' · '+formatHours(c.mins):'')+(cAvg?' · <strong>★ '+cAvg.toFixed(1)+'</strong>':'')+'</span></div>'
  }).join('')+'</div>':empty('Regarde ou journalise quelques vidéos pour voir tes créateurs favoris.'))+'</div>'+
+ '<div class="stats-panel"><h3>Créateurs les mieux notés</h3>'+(topRatedCreators.length?'<div class="bar-list">'+topRatedCreators.map(c=>'<div class="creator-stat-row">'+b('channel/'+c.name,esc(c.name),'creator-stat-name')+'<span class="creator-stat-meta"><strong>★ '+c.avg.toFixed(2)+'/5</strong> · '+c.ratings.length+' note'+(c.ratings.length>1?'s':'')+'</span></div>').join('')+'</div>':empty('Note quelques vidéos pour découvrir tes créateurs coups de cœur.'))+'</div>'+
  '<div class="stats-panel"><h3>Temps par thème</h3>'+(topThemes.length?'<div class="bar-list">'+topThemes.map(t=>'<div class="theme-stat-row"><div class="row">'+b('theme/'+t.id,esc(themeLabel(t.id)),'theme-stat-link')+'<span>'+t.count+' vidéo'+(t.count>1?'s':'')+(t.mins?' · '+formatHours(t.mins):'')+'</span></div><div class="progress"><i style="width:'+Math.round(t.count*100/maxTheme)+'%"></i></div></div>').join('')+'</div>':empty('Tes thématiques préférées apparaîtront ici dès tes premiers visionnages.'))+'</div>'+
  '</div>'+
  '<div class="stats-panel tiers-panel"><h3>Taille des créateurs découverts</h3>'+(tierTotal?'<div class="tier-bars">'+Object.entries(segments).map(([k,[label,,sym]])=>{
@@ -369,10 +374,10 @@ function statsView(p,logs,ratings){
   return '<div class="tier-stat"><div class="row"><span class="tier-badge '+k+'">'+icon(sym)+label+'</span><b>'+n+' ('+pct+'%)</b></div><div class="progress '+k+'"><i style="width:'+pct+'%"></i></div></div>'
  }).join('')+'</div>':empty('Aucune donnée d’abonnés associée à tes visionnages pour le moment.'))+'</div>'+
  heatmapHtml(p)+
- '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · 1,99 €/mois</span><h3>Soutiens Revuu & personnalise tout</h3><p>Bannière & couleur de profil, Top 8 favoris, Rewind illimité, calendrier 365 jours, notes privées, photo perso et badge Revuu+.</p></div><div class="line wrap">'+
+ '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · dès 1,50 €/mois</span><h3>Soutiens Revuu & personnalise tout</h3><p>Bannière & couleur de profil, Top 8 favoris, Rewind illimité, calendrier 365 jours, notes privées, photo perso et badge Revuu+. <strong>2 mois offerts avec l’abonnement annuel.</strong></p></div><div class="line wrap">'+
  btn('rewind/'+p.id+'/month/0','sparkles','Voir le Rewind','primary')+
- (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('stripe-checkout','crown','Passer à Revuu+ (1,99 €/mois)','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
- btn('plusinfo','info','Infos','chip')+'</div></div>'
+ (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('plusinfo','crown','Passer à Revuu+','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
+ (!authInfo.stripe||me.plus?btn('plusinfo','info','Offres','chip'):'')+'</div></div>'
 }
 let rewindState={uid:'',mode:'month',shift:0,slide:0,preview:false,data:null,slides:[]}
 function rewindHelpers(){
@@ -463,49 +468,52 @@ function loadImg(src){
 }
 async function downloadTop4PNG(uidParam){
  const p=P(uidParam)||me
- const list=from(p.fav).slice(0,4)
- if(!list.length)return notify('Ajoute d’abord au moins une vidéo dans ton Top 4.')
- notify('Génération de la carte Top 4…')
+ const maxN=p.plus&&p.fav.length>4?8:4
+ const list=from(p.fav).slice(0,maxN)
+ if(!list.length)return notify('Ajoute d’abord au moins une vidéo dans tes favoris.')
+ notify('Génération de la carte Top '+maxN+'…')
  const imgs=await Promise.all(list.map(v=>loadImg('/api/thumb/'+v.id)))
- const W=1080,H=1350,cv=document.createElement('canvas')
+ const is8=list.length>4
+ const W=1080,H=is8?1680:1350,cv=document.createElement('canvas')
  cv.width=W;cv.height=H
  const ctx=cv.getContext('2d')
+ const acc=p.accent||'#d2fe50'
  const bg=ctx.createLinearGradient(0,0,W,H)
  bg.addColorStop(0,'#171b26');bg.addColorStop(0.55,'#101116');bg.addColorStop(1,'#191f13')
  ctx.fillStyle=bg;ctx.fillRect(0,0,W,H)
  const g1=ctx.createRadialGradient(W*0.86,H*0.1,20,W*0.86,H*0.1,520)
- g1.addColorStop(0,'rgba(210,254,80,0.22)');g1.addColorStop(1,'rgba(210,254,80,0)')
+ g1.addColorStop(0,acc+'38');g1.addColorStop(1,acc+'00')
  ctx.fillStyle=g1;ctx.fillRect(0,0,W,H)
  ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=3
  ctx.beginPath();ctx.roundRect(44,44,W-88,H-88,42);ctx.stroke()
  ctx.fillStyle='#fafafa';ctx.font='800 54px Manrope,sans-serif';ctx.fillText('rev',92,136)
  const rw=ctx.measureText('rev').width
- ctx.fillStyle='#d2fe50';ctx.fillText('uu',92+rw,136)
+ ctx.fillStyle=acc;ctx.fillText('uu',92+rw,136)
  ctx.fillStyle='rgba(255,255,255,0.72)';ctx.font='700 26px Manrope,sans-serif';ctx.textAlign='right'
- ctx.fillText('MON TOP 4 YOUTUBE',W-92,130)
+ ctx.fillText('MON TOP '+maxN+' YOUTUBE'+(p.plus?' · REVUU+':''),W-92,130)
  ctx.textAlign='left'
  ctx.fillStyle='#ffffff';ctx.font='800 44px Manrope,sans-serif';ctx.fillText(p.name,92,226)
  ctx.fillStyle='#a3a4ac';ctx.font='600 26px Manrope,sans-serif'
  ctx.fillText(numberFR(p.seen.length)+' vidéos vues · '+numberFR(p.logs.length)+' critiques',92,268)
- const cardW=432,cardH=390
+ const cardW=432,cardH=is8?290:390,imgH=is8?168:228
  list.forEach((v,i)=>{
-  const x=92+(i%2)*(cardW+32),y=320+Math.floor(i/2)*(cardH+32)
+  const x=92+(i%2)*(cardW+32),y=320+Math.floor(i/2)*(cardH+(is8?22:32))
   ctx.fillStyle='rgba(255,255,255,0.05)';ctx.beginPath();ctx.roundRect(x,y,cardW,cardH,24);ctx.fill()
   ctx.strokeStyle='rgba(255,255,255,0.12)';ctx.lineWidth=2;ctx.stroke()
   const im=imgs[i]
   if(im){
-   ctx.save();ctx.beginPath();ctx.roundRect(x+14,y+14,cardW-28,228,16);ctx.clip()
-   ctx.drawImage(im,x+14,y+14,cardW-28,228);ctx.restore()
+   ctx.save();ctx.beginPath();ctx.roundRect(x+14,y+14,cardW-28,imgH,16);ctx.clip()
+   ctx.drawImage(im,x+14,y+14,cardW-28,imgH);ctx.restore()
   }
-  ctx.fillStyle='#d2fe50';ctx.beginPath();ctx.roundRect(x+26,y+26,46,38,10);ctx.fill()
+  ctx.fillStyle=acc;ctx.beginPath();ctx.roundRect(x+26,y+26,46,38,10);ctx.fill()
   ctx.fillStyle='#101113';ctx.font='800 24px Manrope,sans-serif';ctx.fillText('#'+(i+1),x+36,y+53)
-  ctx.fillStyle='#a3a4ac';ctx.font='700 22px Manrope,sans-serif';ctx.fillText(v.channel.slice(0,32),x+18,y+276)
-  ctx.fillStyle='#ffffff';ctx.font='800 26px Manrope,sans-serif';wrapText(ctx,v.title,x+18,y+314,cardW-36,33,2)
+  ctx.fillStyle='#a3a4ac';ctx.font='700 '+(is8?19:22)+'px Manrope,sans-serif';ctx.fillText(v.channel.slice(0,32),x+18,y+imgH+42)
+  ctx.fillStyle='#ffffff';ctx.font='800 '+(is8?21:26)+'px Manrope,sans-serif';wrapText(ctx,v.title,x+18,y+imgH+(is8?70:86),cardW-36,is8?26:33,2)
  })
  ctx.fillStyle='#a3a4ac';ctx.font='700 24px Manrope,sans-serif'
- ctx.fillText('revuu.onrender.com',92,1246)
- const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-top4-'+p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png'})
- a.click();notify('Carte Top 4 téléchargée !')
+ ctx.fillText('revuu.onrender.com',92,H-92)
+ const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-top'+maxN+'-'+p.name.toLowerCase().replace(/[^a-z0-9]+/g,'-')+'.png'})
+ a.click();notify('Carte Top '+maxN+' téléchargée !')
 }
 async function downloadReviewPNG(key){
  const l=flat('logs').find(x=>x.key===key)
@@ -527,8 +535,9 @@ async function downloadReviewPNG(key){
  }
  ctx.fillStyle='#a3a4ac';ctx.font='700 28px Manrope,sans-serif';ctx.fillText(v.channel,88,582)
  ctx.fillStyle='#ffffff';ctx.font='800 38px Manrope,sans-serif';wrapText(ctx,v.title,88,632,W-176,48,2)
+ const acc=l.user?.accent||'#d2fe50'
  if(l.rating){
-  ctx.fillStyle='#d2fe50';ctx.font='800 44px Manrope,sans-serif'
+  ctx.fillStyle=acc;ctx.font='800 44px Manrope,sans-serif'
   ctx.fillText('★ '+l.rating+'/5'+(STAR_WORDS[l.rating]?' · '+STAR_WORDS[l.rating]:''),88,754)
  }
  if(l.value){
@@ -536,7 +545,7 @@ async function downloadReviewPNG(key){
   wrapText(ctx,'« '+l.value+' »',88,l.rating?820:768,W-176,42,3)
  }
  ctx.fillStyle='#a3a4ac';ctx.font='700 26px Manrope,sans-serif';ctx.fillText('Par '+l.user.name+' · '+l.date,88,990)
- ctx.textAlign='right';ctx.fillStyle='#d2fe50';ctx.font='800 34px Manrope,sans-serif';ctx.fillText('revuu',W-88,992)
+ ctx.textAlign='right';ctx.fillStyle=acc;ctx.font='800 34px Manrope,sans-serif';ctx.fillText('revuu',W-88,992)
  const a=Object.assign(document.createElement('a'),{href:cv.toDataURL('image/png'),download:'revuu-critique-'+v.id+'.png'})
  a.click();notify('Carte critique téléchargée !')
 }
@@ -561,10 +570,17 @@ function affinityBetween(a,b){
 }
 function openTasteDuel(other){
  if(!other||other===me)return
- if(authInfo.cloud&&!me.plus){
-  return modal('<h2>Duel de goûts · Revuu+</h2><p>Compare tes notes, tes vidéos cultes en commun et tes plus gros désaccords avec <strong>'+esc(other.name)+'</strong> grâce à Revuu+.</p><div style="margin-top:18px">'+btn('plusinfo','crown','Découvrir Revuu+ (1,99 €/mois)','primary full')+'</div>')
- }
  const aff=affinityBetween(me,other)
+ const verdict=!aff?'Regardez encore quelques vidéos en commun pour calculer votre duel !':aff.pct>=80?'Âmes sœurs YouTube — même algorithme, même passion.':aff.pct>=60?'Très bonne entente — quelques débats sains en perspective.':aff.pct>=40?'Goûts complémentaires — parfait pour se recommander des pépites.':'Opposés magnétiques — vos soirées débats doivent être épiques.'
+ const head='<div class="duel-head"><div class="duel-u"><div class="avatar'+(me.plus?' plus-ring':'')+'">'+avatarContent(me)+'</div><b>'+esc(me.name)+'</b></div>'+
+  '<div class="duel-score"><strong>'+(aff?aff.pct+'%':'—')+'</strong><span>'+(aff?aff.shared+' en commun':'Peu en commun')+'</span></div>'+
+  '<div class="duel-u"><div class="avatar'+(other.plus?' plus-ring':'')+'">'+avatarContent(other)+'</div><b>'+esc(other.name)+'</b></div></div>'+
+  '<p class="duel-verdict">'+esc(verdict)+'</p>'
+ if(authInfo.cloud&&!me.plus){
+  return modal('<h2>Duel de goûts</h2>'+head+
+   '<div class="duel-teaser"><div class="duel-blur" aria-hidden="true"><h3 class="duel-sub">Coups de cœur en commun</h3><div class="duel-row"><b>Vidéo culte partagée</b><span>★ 5 vs ★ 4.5</span></div><h3 class="duel-sub">Plus gros désaccord</h3><div class="duel-row"><b>Débat ciné YouTube</b><span>Toi : ★ 4.5 · '+esc(other.name)+' : ★ 2</span></div></div>'+
+   '<div class="duel-ov">'+btn('plusinfo','crown','Débloquer le duel complet · Revuu+','primary')+'<p class="duel-note">Dès 1,50 €/mois · 2 mois offerts</p></div></div>')
+ }
  const aMap=new Map(),bMap=new Map()
  for(const l of me.logs)if(l.rating&&!aMap.has(l.id))aMap.set(l.id,l.rating)
  for(const l of other.logs)if(l.rating&&!bMap.has(l.id))bMap.set(l.id,l.rating)
@@ -573,12 +589,7 @@ function openTasteDuel(other){
  const clash=[...bothRated].sort((x,y)=>y.diff-x.diff)[0]||null
  const aCh=new Set(me.seen.map(V).filter(Boolean).map(v=>v.channel))
  const sharedCh=[...new Set(other.seen.map(V).filter(Boolean).map(v=>v.channel).filter(c=>aCh.has(c)))].slice(0,6)
- const verdict=!aff?'Regardez encore quelques vidéos en commun pour calculer votre duel !':aff.pct>=80?'Âmes sœurs YouTube — même algorithme, même passion.':aff.pct>=60?'Très bonne entente — quelques débats sains en perspective.':aff.pct>=40?'Goûts complémentaires — parfait pour se recommander des pépites.':'Opposés magnétiques — vos soirées débats doivent être épiques.'
- modal('<h2>Duel de goûts</h2>'+
-  '<div class="duel-head"><div class="duel-u"><div class="avatar'+(me.plus?' plus-ring':'')+'">'+avatarContent(me)+'</div><b>'+esc(me.name)+'</b></div>'+
-  '<div class="duel-score"><strong>'+(aff?aff.pct+'%':'—')+'</strong><span>'+(aff?aff.shared+' en commun':'Peu en commun')+'</span></div>'+
-  '<div class="duel-u"><div class="avatar'+(other.plus?' plus-ring':'')+'">'+avatarContent(other)+'</div><b>'+esc(other.name)+'</b></div></div>'+
-  '<p class="duel-verdict">'+esc(verdict)+'</p>'+
+ modal('<h2>Duel de goûts</h2>'+head+
   (loves.length?'<h3 class="duel-sub">Coups de cœur en commun</h3><div class="duel-list">'+loves.map(x=>b('video/'+x.v.id,'<b>'+esc(x.v.title)+'</b><span>★ '+x.a+' vs ★ '+x.b+'</span>','duel-row')).join('')+'</div>':'')+
   (clash&&clash.diff>=1?'<h3 class="duel-sub">Plus gros désaccord</h3><div class="duel-clash">'+b('video/'+clash.v.id,'<b>'+esc(clash.v.title)+'</b><span>Toi : ★ '+clash.a+' · '+esc(other.name)+' : ★ '+clash.b+'</span>','duel-row')+'</div>':'')+
   (sharedCh.length?'<h3 class="duel-sub">Créateurs en commun</h3><div class="line wrap">'+sharedCh.map(c=>b('channel/'+c,esc(c),'chip')).join('')+'</div>':''))
@@ -678,9 +689,15 @@ function profile(p,tab=''){
  const rwBanner=own&&window.RevuuRewind?RevuuRewind.eventBanner(p,{icon,btn}):''
  const pStyle=p.accent?' style="--p-accent:'+esc(p.accent)+'"':''
  const pBanner=p.banner?'<div class="profile-banner-bg"><img src="https://i.ytimg.com/vi/'+esc(p.banner)+'/hqdefault.jpg" alt=""></div>':''
+ const pMood=p.mood?' mood-'+esc(p.mood):''
+ const yr=String(new Date().getFullYear())
+ const yrLogs=logs.filter(l=>(l.date||'').startsWith(yr)).length
+ const goalCur=yrLogs||allIds.length
+ const goalBar=p.goal>0?'<div class="goal-bar"><div class="row"><span>'+icon('target')+'Objectif '+yr+'</span><b>'+numberFR(goalCur)+' / '+numberFR(p.goal)+' vidéos ('+Math.min(100,Math.round(goalCur*100/p.goal))+'%)</b></div><div class="progress"><i style="width:'+Math.min(100,Math.round(goalCur*100/p.goal))+'%"></i></div></div>':''
  const socialRow='<div class="profile-social-row">'+b('profile/'+p.id+'/followers','<b>'+numberFR(followers)+'</b> abonné'+(followers>1?'s':''),'p-soc-link')+'<span>·</span>'+b('profile/'+p.id+'/follow','<b>'+numberFR(followingUsers.length)+'</b> abonnement'+(followingUsers.length>1?'s':''),'p-soc-link')+'</div>'
  const uniqueCreators=new Set(allIds.map(V).filter(Boolean).map(v=>v.channel)).size
- return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar'+(p.plus?' plus-ring':'')+'">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges">'+b('duel/'+p.id,icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun','affinity-pill','Lancer le duel de goûts')+'</div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ return '<section class="profile-page"'+pStyle+'>'+rwBanner+'<div class="profile-hero'+(p.banner?' has-banner':'')+pMood+'">'+pBanner+'<div class="profile-top"><div class="profile-avatar'+(p.plus?' plus-ring':'')+'">'+avatarContent(p)+'</div><div class="profile-id"><div class="profile-name-row"><h2>'+esc(p.name)+'</h2>'+plusTag(p)+'</div>'+(p.bio?'<p class="profile-bio">'+esc(p.bio)+'</p>':'')+socialRow+(aff?'<div class="profile-badges">'+b('duel/'+p.id,icon('sparkles')+aff.pct+'% d’affinité · '+aff.shared+' en commun','affinity-pill','Lancer le duel de goûts')+'</div>':'')+'</div><div class="profile-actions">'+actions+'</div></div>'+
+ goalBar+
  '<div class="profile-kpis"><div><b>'+numberFR(allIds.length)+'</b><span>Vues</span></div><div><b>'+numberFR(uniqueCreators)+'</b><span>Créateurs</span></div><div><b>'+formatHours(totalMins)+'</b><span>Regardé</span></div><div><b>'+(avg?'★ '+avg.toFixed(1):numberFR(p.lists.length))+'</b><span>'+(avg?'Moyenne':'Liste'+(p.lists.length>1?'s':''))+'</span></div></div></div>'+
  '<div class="profile-tabs">'+tabs.map(([k,l,n])=>b('profile/'+p.id+'/'+k,esc(l)+(n?'<small>'+n+'</small>':''),k===tab?'ptab active':'ptab')).join('')+'</div>'+
  content+'</section>'
@@ -714,17 +731,22 @@ function openNotifications(){
  render()
  modal('<h2>Notifications</h2>'+(items.length?'<div class="notif-list">'+items.map(n=>b(n.act,'<div class="avatar">'+avatarContent(n.user)+'</div><div class="notif-txt"><b>'+esc(n.user.name)+'</b> '+esc(n.text)+'</div>','notif-item')).join('')+'</div>':empty('Aucune notification pour le moment. Publie une critique ou une liste pour recevoir des réactions !')))
 }
-let surpriseState={dur:'meal',theme:'',video:null}
+let surpriseState={mode:'prefs',dur:'meal',theme:'',video:null}
 async function openSurprise(roll=true){
  const durOpts=[['','Toute durée'],['meal','Pause repas (10–25 min)'],['medium','25–60 min'],['long','Longue soirée (1h+)']]
+ const modeBar='<div class="auth-tabs" style="margin:8px 0 12px">'+
+  b('surprise-mode/prefs',icon('sparkles')+' Selon mes goûts',surpriseState.mode==='prefs'?'active':'')+
+  b('surprise-mode/random',icon('dices')+' Aléatoire complet',surpriseState.mode==='random'?'active':'')+
+ '</div>'
  const draw=(v,loading=false)=>{
-  const body=loading?'<div class="skel-box" style="margin:12px 0"></div>':(v?'<div class="qr-card"><div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div><div><div class="muted">'+esc(v.channel)+(v.subscribers?' · '+numberFR(v.subscribers)+' abonnés':'')+'</div><div class="qr-title">'+esc(v.title)+'</div></div><div class="line wrap">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('later/'+v.id,me.later.includes(v.id)?'bookmark-check':'bookmark',me.later.includes(v.id)?'Dans À voir':'À voir','glass')+btn('surprise-roll','dices','Une autre !','chip')+'</div></div>':empty('Aucune vidéo trouvée pour ces critères. Essaie une autre durée ou un autre thème !'))
-  modal('<h2>Quoi regarder ?</h2><div class="line wrap">'+durOpts.map(([k,l])=>chip('surprise-dur/'+k,l,surpriseState.dur===k)).join('')+'</div><div class="line wrap" style="margin-top:-6px">'+chip('surprise-theme/','Tous thèmes',!surpriseState.theme)+themesList.filter(t=>t.count>0).map(t=>chip('surprise-theme/'+t.id,t.label,surpriseState.theme===t.id)).join('')+'</div>'+body)
+  const whyBadge=v?._why?'<div class="rater-pill" style="align-self:flex-start;margin-bottom:2px">'+icon('sparkles')+' '+esc(v._why)+'</div>':''
+  const body=loading?'<div class="skel-box" style="margin:12px 0"></div>':(v?'<div class="qr-card">'+whyBadge+'<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div><div><div class="muted">'+esc(v.channel)+(v.subscribers?' · '+numberFR(v.subscribers)+' abonnés':'')+'</div><div class="qr-title">'+esc(v.title)+'</div></div><div class="line wrap">'+btn('video/'+v.id,'play','Voir la fiche','primary')+btn('later/'+v.id,me.later.includes(v.id)?'bookmark-check':'bookmark',me.later.includes(v.id)?'Dans À voir':'À voir','glass')+btn('surprise-roll','dices','Une autre !','chip')+'</div></div>':empty('Aucune vidéo trouvée pour ces critères. Essaie une autre durée ou un autre thème !'))
+  modal('<h2>Quoi regarder ?</h2>'+modeBar+'<div class="line wrap">'+durOpts.map(([k,l])=>chip('surprise-dur/'+k,l,surpriseState.dur===k)).join('')+'</div><div class="line wrap" style="margin-top:-6px">'+chip('surprise-theme/','Tous thèmes',!surpriseState.theme)+themesList.filter(t=>t.count>0).map(t=>chip('surprise-theme/'+t.id,t.label,surpriseState.theme===t.id)).join('')+'</div>'+body)
  }
  if(!roll&&surpriseState.video)return draw(surpriseState.video)
  draw(null,true)
  try{
-  const r=await fetch('/api/surprise?'+new URLSearchParams({dur:surpriseState.dur,theme:surpriseState.theme}))
+  const r=await fetch('/api/surprise?'+new URLSearchParams({mode:surpriseState.mode,dur:surpriseState.dur,theme:surpriseState.theme}))
   if(!r.ok){surpriseState.video=null;return draw(null)}
   const v=await r.json()
   addIndex(v);surpriseState.video=v
@@ -910,6 +932,7 @@ async function act(path){
  }
  if(op==='notifs')return openNotifications()
  if(op==='surprise'||op==='surprise-roll')return openSurprise(true)
+ if(op==='surprise-mode'){surpriseState.mode=id==='random'?'random':'prefs';return openSurprise(true)}
  if(op==='surprise-dur'){surpriseState.dur=id||'';return openSurprise(true)}
  if(op==='surprise-theme'){surpriseState.theme=id||'';return openSurprise(true)}
  if(op==='share-top4')return downloadTop4PNG(id)
@@ -981,10 +1004,30 @@ async function act(path){
   return notify('Déconnecté.')
  }
  if(op==='plusinfo'){
-  const cta=authInfo.stripe
-   ?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full'):'<div class="plus-plans">'+btn('stripe-checkout/month','crown','1,99 € / mois','glass full')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary full'):'')+'</div>')
+  const showYearly=!authInfo.stripe||authInfo.stripeYearly
+  const yearlyBtn=authInfo.stripe
+   ?btn('stripe-checkout/year','sparkles','Choisir l’annuel','primary full')
    :(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver Revuu+ (test)':'Tester Revuu+ (local)','primary full'):'')
-  return modal('<h2>Revuu+ · 1,99 €/mois</h2><p>Revuu est gratuit pour tout le monde, sans aucune publicité.</p><p>L’abonnement optionnel <strong>Revuu+</strong> (<strong>1,99 €/mois</strong> ou <strong>17,99 €/an</strong>, résiliable en 1 clic) aide à financer l’hébergement et débloque :</p><ul class="plus-list"><li><strong>Rewind mensuel & annuel + Archives illimitées</strong> : tes récaps animés et tous tes anciens mois/années accessibles toute l’année, exportables en PNG.</li><li><strong>Duel de goûts entre amis</strong> : compare tes coups de cœur et tes plus gros désaccords de notes avec n’importe quel membre.</li><li><strong>Bannière, couleur de profil & anneau prestige</strong> : personnalise le fond, la teinte et la bordure animée de ton avatar.</li><li><strong>Top 8 favoris & critique épinglée</strong> : mets en avant 8 vidéos cultes et épingle ta meilleure critique en haut du profil.</li><li><strong>Calendrier 365 jours, séries & notes privées</strong> : heatmap façon GitHub + timestamps privés sur chaque vidéo.</li><li><strong>Photo de profil perso & badge Revuu+</strong> : importe ta propre photo et affiche ton tag fondateur.</li></ul>'+(cta?'<div style="margin-top:20px">'+cta+'</div>':''))
+  const monthlyBtn=authInfo.stripe
+   ?btn('stripe-checkout/month','crown','Choisir le mensuel','glass full')
+   :''
+  const prevVid=me.banner||me.fav[0]||me.seen[0]||vids[0]?.id||''
+  const livePrev='<div class="plus-live-prev">'+(prevVid?'<img class="plp-bg" src="https://i.ytimg.com/vi/'+esc(prevVid)+'/hqdefault.jpg" alt="">':'')+'<div class="plp-in"><div class="avatar plus-ring">'+avatarContent(me)+'</div><div class="plp-meta"><div class="plp-name"><b>'+esc(me.name)+'</b><span class="plus-tag">REVUU+</span></div><p class="plp-sub">Ton profil avec anneau prestige, bannière & ambiance</p></div></div></div>'
+  const plans=me.plus&&authInfo.stripe
+   ?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full')
+   :'<div class="plus-plans'+(showYearly?'':' single')+'">'+
+    (showYearly?'<div class="plan-card featured"><div class="plan-top"><span class="plan-badge">'+icon('sparkles')+' 2 mois offerts</span><span class="plan-save">-25 %</span></div><div class="plan-head"><strong>Annuel</strong></div><div class="plan-price"><b>1,50 €</b><span>/mois</span></div><div class="plan-sub"><s>23,88 €</s> <strong>17,99 €/an</strong> · économise 5,89 €/an</div>'+yearlyBtn+'</div>':'')+
+    '<div class="plan-card"><div class="plan-top"><span class="plan-tag-muted">Flexible</span></div><div class="plan-head"><strong>Mensuel</strong></div><div class="plan-price"><b>1,99 €</b><span>/mois</span></div><div class="plan-sub">Facturé chaque mois · sans engagement</div>'+(monthlyBtn||(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver (test)':'Tester en local','glass full'):''))+'</div>'+
+   '</div><p class="plan-foot">Résiliable en 1 clic · Sans publicité'+(authInfo.stripe?' · Paiement sécurisé Stripe':'')+'</p>'
+  const perks=[
+   ['sparkles','Rewind & Archives','Récaps mensuels et annuels illimités toute l’année, exportables en PNG.'],
+   ['palette','Ambiances & Bannière','Cinéma 35mm, Obsidienne & Or, Néon, couleur signature et bannière vidéo.'],
+   ['swords','Duel de goûts complet','Compare tes coups de cœur et tes plus gros désaccords avec tes amis.'],
+   ['pin','Top 8 & Export PNG','8 favoris, critique épinglée et cartes PNG stylisées à tes couleurs.'],
+   ['target','Objectif & Calendrier 365j','Jauge d’objectif annuel, heatmap 365 jours et notes privées par vidéo.'],
+   ['crown','Photo perso & Badge','Importe ta propre photo, anneau animé et badge Fondateur Revuu+.']
+  ]
+  return modal('<div class="plus-modal"><span class="plus-pill">'+icon('crown')+' Revuu+</span><h2 style="margin:10px 0 6px">Soutiens un projet 100 % indépendant</h2><p class="muted" style="margin:0 0 12px">Revuu reste gratuit et sans pub pour tout le monde. Passe à Revuu+ pour personnaliser ton profil et tout débloquer :</p>'+livePrev+plans+'<div class="plus-perks">'+perks.map(([ic,t,d])=>'<div class="perk-card">'+icon(ic)+'<div><b>'+t+'</b><span>'+d+'</span></div></div>').join('')+'</div></div>')
  }
  if(op==='export'){
   if(requireAuth())return
@@ -1055,12 +1098,15 @@ async function act(path){
   const customCtrl=canCustom?'<label class="glass file-btn">'+icon('camera')+'Photo perso<input type="file" id="avatar-file" accept="image/*" hidden></label>':btn('plusinfo','lock','Photo perso · Revuu+','chip')
   const gallery='<div class="avatar-gallery">'+PRESET_AVATARS.map(([src,lbl])=>b('pick-avatar/'+src,'<img src="'+src+'" alt="'+esc(lbl)+'">','avatar-opt'+(me.avatar===src?' chosen':''),lbl)).join('')+'</div>'
   const accents=[['','Défaut'],['#ffd578','Or'],['#ff5e9c','Rose'],['#38e8ff','Cyan'],['#bdabff','Violet'],['#3ef0a5','Menthe']]
+  const moods=[['','Défaut'],['cinema','Cinéma 35mm'],['gold','Obsidienne & Or'],['neon','Néon']]
   const bannerVids=from([...new Set([...me.fav,...me.seen.slice(0,6),...me.logs.slice(0,6).map(l=>l.id)])]).slice(0,6)
-  const plusCustom=canCustom
-   ?'<p class="muted" style="margin:10px 0 8px;font-size:12px">Couleur signature de ton profil :</p><div class="accent-picks">'+accents.map(([c,l])=>'<button type="button" class="accent-dot'+((me.accent||'')===c?' chosen':'')+'" data-act="pick-accent/'+c+'" style="--c:'+(c||'#d2fe50')+'" title="'+l+'"></button>').join('')+'</div><input type="hidden" name="accent" id="accent-val" value="'+esc(me.accent||'')+'">'+
-    '<p class="muted" style="margin:12px 0 8px;font-size:12px">Bannière de profil (depuis tes vidéos) :</p><div class="banner-picks"><button type="button" class="banner-opt'+(!me.banner?' chosen':'')+'" data-act="pick-banner/">Aucune</button>'+bannerVids.map(v=>'<button type="button" class="banner-opt'+(me.banner===v.id?' chosen':'')+'" data-act="pick-banner/'+v.id+'" title="'+esc(v.title)+'"><img src="https://i.ytimg.com/vi/'+esc(v.id)+'/mqdefault.jpg" alt=""></button>').join('')+'</div><input type="hidden" name="banner" id="banner-val" value="'+esc(me.banner||'')+'">'
-   :'<div style="margin:12px 0">'+btn('plusinfo','crown','Bannière & couleur de profil · Revuu+','chip full')+'</div>'
-  form('edit','Mon profil','<div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap">'+customCtrl+btn('clear-avatar','trash-2','Initiale','chip')+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div><p class="muted" style="margin:0 0 8px;font-size:12px">Choisis une mascotte Revuu :</p>'+gallery+plusCustom+'<label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
+  const lockTag=canCustom?'':' <span class="plus-mini-tag">REVUU+ · Aperçu libre</span>'
+  const editPreview='<div class="edit-live-prev'+(me.mood?' mood-'+esc(me.mood):'')+'" id="edit-live-prev"'+(me.accent?' style="--p-accent:'+esc(me.accent)+'"':'')+'>'+(me.banner?'<img class="plp-bg" id="edit-banner-img" src="https://i.ytimg.com/vi/'+esc(me.banner)+'/hqdefault.jpg" alt="">':'<img class="plp-bg" id="edit-banner-img" style="display:none" alt="">')+'<div class="plp-in"><div class="profile-avatar'+(me.plus?' plus-ring':'')+'" id="avatar-prev">'+avatarContent(me)+'</div><div class="line wrap">'+customCtrl+btn('clear-avatar','trash-2','Initiale','chip')+'</div></div></div>'
+  const plusCustom='<p class="muted" style="margin:10px 0 8px;font-size:12px">Couleur signature :'+lockTag+'</p><div class="accent-picks">'+accents.map(([c,l])=>'<button type="button" class="accent-dot'+((me.accent||'')===c?' chosen':'')+'" data-act="pick-accent/'+c+'" style="--c:'+(c||'#d2fe50')+'" title="'+l+'"></button>').join('')+'</div><input type="hidden" name="accent" id="accent-val" value="'+esc(me.accent||'')+'">'+
+   '<p class="muted" style="margin:12px 0 8px;font-size:12px">Ambiance du profil :'+lockTag+'</p><div class="line wrap" style="margin:0 0 4px">'+moods.map(([k,l])=>'<button type="button" class="chip mood-opt'+((me.mood||'')===k?' active':'')+'" data-act="pick-mood/'+k+'">'+l+'</button>').join('')+'</div><input type="hidden" name="mood" id="mood-val" value="'+esc(me.mood||'')+'">'+
+   '<p class="muted" style="margin:12px 0 8px;font-size:12px">Bannière de profil (depuis tes vidéos) :'+lockTag+'</p><div class="banner-picks"><button type="button" class="banner-opt'+(!me.banner?' chosen':'')+'" data-act="pick-banner/">Aucune</button>'+bannerVids.map(v=>'<button type="button" class="banner-opt'+(me.banner===v.id?' chosen':'')+'" data-act="pick-banner/'+v.id+'" title="'+esc(v.title)+'"><img src="https://i.ytimg.com/vi/'+esc(v.id)+'/mqdefault.jpg" alt=""></button>').join('')+'</div><input type="hidden" name="banner" id="banner-val" value="'+esc(me.banner||'')+'">'+
+   '<label>Objectif annuel '+new Date().getFullYear()+' (nombre de vidéos, 0 = désactivé)'+lockTag+'<input type="number" name="goal" min="0" max="5000" value="'+(me.goal||0)+'"></label>'
+  form('edit','Mon profil',editPreview+'<input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"><p class="muted" style="margin:10px 0 8px;font-size:12px">Choisis une mascotte Revuu :</p>'+gallery+plusCustom+'<label>Pseudo<input name="value" required maxlength="30" value="'+esc(me.name)+'"></label><label>Bio<textarea name="bio" maxlength="180" placeholder="Parle un peu de tes goûts YouTube…">'+esc(me.bio)+'</textarea></label>')
   const fileInput=$('#avatar-file')
   if(fileInput)fileInput.onchange=e=>{
    const file=e.target.files?.[0]
@@ -1093,12 +1139,23 @@ async function act(path){
  if(op==='pick-accent'){
   const c=path.slice(12)
   if($('#accent-val'))$('#accent-val').value=c
+  if($('#edit-live-prev'))$('#edit-live-prev').style.setProperty('--p-accent',c||'#d2fe50')
   dlg.querySelectorAll('.accent-dot').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-accent/'+c))
+  return
+ }
+ if(op==='pick-mood'){
+  const m=path.slice(10)
+  if($('#mood-val'))$('#mood-val').value=m
+  const pv=$('#edit-live-prev')
+  if(pv){pv.classList.remove('mood-cinema','mood-gold','mood-neon');if(m)pv.classList.add('mood-'+m)}
+  dlg.querySelectorAll('.mood-opt').forEach(el=>el.classList.toggle('active',el.dataset.act==='pick-mood/'+m))
   return
  }
  if(op==='pick-banner'){
   const bId=path.slice(12)
   if($('#banner-val'))$('#banner-val').value=bId
+  const im=$('#edit-banner-img')
+  if(im){if(bId){im.src='https://i.ytimg.com/vi/'+bId+'/hqdefault.jpg';im.style.display=''}else{im.style.display='none'}}
   dlg.querySelectorAll('.banner-opt').forEach(el=>el.classList.toggle('chosen',el.dataset.act==='pick-banner/'+bId))
   return
  }
@@ -1126,7 +1183,12 @@ async function act(path){
  else if(dlg.open&&open)video(V(open))
 }
 let quickQueue=[],quickDone=0
+let quickBusy=false
+function qrStarSvg(){
+ return '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.4l2.92 5.92 6.53.95-4.72 4.6 1.11 6.5L12 17.3l-5.84 3.07 1.11-6.5-4.72-4.6 6.53-.95L12 2.4z"/></svg>'
+}
 function openQuickRate(reset=false){
+ quickBusy=false
  if(reset){
   const seen=new Set([...me.seen,...me.later,...me.logs.map(l=>l.id)])
   const pool=[...new Set([...picks,...features,...Object.values(discovery).flat().map(v=>v.id),...vids.map(v=>v.id)])]
@@ -1135,36 +1197,87 @@ function openQuickRate(reset=false){
  }
  const id=quickQueue[0],v=id&&V(id)
  if(!v)return modal('<h2>Notation rapide terminée !</h2><p>Tu as parcouru toute la sélection ('+quickDone+' vidéo'+(quickDone>1?'s':'')+' enregistrée'+(quickDone>1?'s':'')+').</p><div class="line">'+btn('profile/'+me.id+'/stats','bar-chart-3','Voir mes stats','primary')+btn('explore','search','Explorer le catalogue','glass')+'</div>')
- const starBtns=Array.from({length:10},(_,i)=>{
-  const r=(i+1)/2
-  return b('qrate/rate/'+id+':'+r,'★ '+r)
+ const starsHtml=Array.from({length:5},(_,i)=>{
+  const n=i+1,half=n-0.5
+  return '<div class="qr-star" data-idx="'+n+'">'+
+   '<span class="qr-s-bg">'+qrStarSvg()+'</span>'+
+   '<span class="qr-s-fg">'+qrStarSvg()+'</span>'+
+   '<button type="button" class="qr-hit left" data-act="qrate/rate/'+id+':'+half+'" data-r="'+half+'" aria-label="Noter '+half+' sur 5"></button>'+
+   '<button type="button" class="qr-hit right" data-act="qrate/rate/'+id+':'+n+'" data-r="'+n+'" aria-label="Noter '+n+' sur 5"></button>'+
+  '</div>'
  }).join('')
- modal('<div class="qr-card"><div class="row"><h2>Qu’as-tu pensé de cette vidéo ?</h2><span class="qr-progress">'+(quickDone?quickDone+' enregistrée'+(quickDone>1?'s':''):'1 clic pour noter')+'</span></div>'+
- '<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'</div>'+
- '<div><div class="muted">'+esc(v.channel)+'</div><div class="qr-title">'+esc(v.title)+'</div></div>'+
- '<div class="qr-stars">'+starBtns+'</div>'+
- '<div class="line wrap">'+btn('qrate/seen/'+id,'check','Déjà vu (sans note)','glass')+btn('qrate/later/'+id,'bookmark','À voir','chip')+btn('qrate/skip/'+id,'skip-forward','Pas vu / Passer','chip')+'</div></div>')
+ modal('<div class="qr-stage"><div class="qr-top"><span class="plus-pill">'+icon('zap')+' Notation rapide</span><span class="qr-progress">'+(quickDone?quickDone+' notée'+(quickDone>1?'s':''):'Note de 0 à 5')+'</span></div>'+
+ '<div class="qr-card" id="qr-card">'+
+  '<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'<div class="qr-stamp" id="qr-stamp"></div></div>'+
+  '<div class="qr-info"><div class="qr-chan">'+esc(v.channel)+'</div><div class="qr-title">'+esc(v.title)+'</div></div>'+
+  '<div class="qr-rate-box">'+
+   '<div class="qr-star-bar" id="qr-star-bar">'+
+    '<button type="button" class="qr-zero" data-act="qrate/rate/'+id+':0" data-r="0" title="Noter 0 / 5">0</button>'+
+    starsHtml+
+   '</div>'+
+   '<div class="qr-hint" id="qr-hint">Clique une étoile · <span class="qr-dir-l">← &lt;2.5</span> · <span class="qr-dir-u">↑ 2.5</span> · <span class="qr-dir-r">→ &gt;2.5</span></div>'+
+  '</div>'+
+  '<div class="qr-acts">'+btn('qrate/seen/'+id,'check','Déjà vu','glass')+btn('qrate/later/'+id,'bookmark','À voir','glass')+btn('qrate/skip/'+id,'skip-forward','Passer','chip')+'</div>'+
+ '</div></div>')
+ const bar=$('#qr-star-bar'),hint=$('#qr-hint')
+ if(bar&&hint){
+  const defaultHint=hint.innerHTML
+  const paint=val=>{
+   bar.querySelectorAll('.qr-star').forEach(el=>{
+    const idx=Number(el.dataset.idx)
+    el.classList.toggle('is-full',val>=idx)
+    el.classList.toggle('is-half',val>=idx-0.5&&val<idx)
+   })
+   bar.querySelector('.qr-zero')?.classList.toggle('active',val===0)
+   if(val===null){hint.innerHTML=defaultHint;return}
+   const dir=val===2.5?'↑ Moyen':val<2.5?'← Bof':'→ Validé'
+   const cls=val===2.5?'u':val<2.5?'l':'r'
+   hint.innerHTML='<strong class="qr-dir-'+cls+'">★ '+val+'/5'+(STAR_WORDS[val]?' · '+STAR_WORDS[val]:'')+'</strong> <span class="muted">('+dir+')</span>'
+  }
+  bar.onpointerover=e=>{const b=e.target.closest('[data-r]');if(b)paint(Number(b.dataset.r))}
+  bar.onpointerleave=()=>paint(null)
+ }
 }
 async function handleQuickRate(action,payload){
- if(action==='skip'){quickQueue.shift();return openQuickRate(false)}
- const [vid,rateStr]=payload.split(':')
+ if(quickBusy)return
+ quickBusy=true
+ const cardEl=$('#qr-card'),stamp=$('#qr-stamp')
+ let dir='swipe-left',stampTxt='',stampCls=''
  if(action==='rate'){
+  const [vid,rateStr]=payload.split(':')
   const rating=Number(rateStr)
+  if(rating===2.5){dir='swipe-up';stampTxt='★ 2.5';stampCls='is-mid'}
+  else if(rating<2.5){dir='swipe-left';stampTxt='★ '+rating;stampCls='is-low'}
+  else{dir='swipe-right';stampTxt='★ '+rating;stampCls='is-high'}
   me.logs=[{key:uid(),time:Date.now(),id:vid,date:today(),value:'',tags:'',rating,spoiler:false},...me.logs]
   if(!me.seen.includes(vid))me.seen.unshift(vid)
   me.later=me.later.filter(x=>x!==vid)
   quickDone++
  }else if(action==='seen'){
+  const vid=payload.split(':')[0]
+  dir='swipe-up';stampTxt='DÉJÀ VU';stampCls='is-mid'
   if(!me.seen.includes(vid))me.seen.unshift(vid)
   me.later=me.later.filter(x=>x!==vid)
   quickDone++
  }else if(action==='later'){
+  const vid=payload.split(':')[0]
+  dir='swipe-up';stampTxt='À VOIR';stampCls='is-high'
   if(!me.later.includes(vid))me.later.unshift(vid)
   quickDone++
+ }else{
+  dir='swipe-left';stampTxt='PASSÉ';stampCls='is-low'
  }
- await save()
- quickQueue.shift()
- openQuickRate(false)
+ if(stamp&&stampTxt){stamp.textContent=stampTxt;stamp.className='qr-stamp show '+stampCls}
+ if(cardEl)cardEl.classList.add(dir)
+ const wait=new Promise(r=>setTimeout(r,310))
+ try{
+  if(action!=='skip')await Promise.all([save(),wait])
+  else await wait
+ }finally{
+  quickQueue.shift()
+  quickBusy=false
+  openQuickRate(false)
+ }
 }
 let suggestionTimer,sequence=0
 function picker(){
@@ -1247,9 +1360,22 @@ async function submit(f){
  }
  if(f.id==='edit'){
   if(value.toLowerCase()!==me.name.toLowerCase()&&pseudoTaken(value))return notify('Ce pseudo est déjà pris.')
-  const prev={name:me.name,bio:me.bio,avatar:me.avatar,needsPseudo:me.needsPseudo,accent:me.accent,banner:me.banner}
-  me.name=value;me.bio=d.bio;me.avatar=d.avatar||'';me.needsPseudo=false;if(d.accent!==undefined)me.accent=d.accent||'';if(d.banner!==undefined)me.banner=d.banner||''
-  try{await save();dlg.close();return}catch(err){Object.assign(me,prev);return notify(err?.message||'Enregistrement impossible.')}
+  const canCustom=!authInfo.cloud||me.plus
+  const goalVal=Math.max(0,Math.min(5000,Math.floor(Number(d.goal||0))||0))
+  const wantsPlus=!canCustom&&((d.accent||'')!==(me.accent||'')||(d.banner||'')!==(me.banner||'')||(d.mood||'')!==(me.mood||'')||goalVal!==(me.goal||0))
+  const prev={name:me.name,bio:me.bio,avatar:me.avatar,needsPseudo:me.needsPseudo,accent:me.accent,banner:me.banner,mood:me.mood,goal:me.goal}
+  me.name=value;me.bio=d.bio;me.avatar=d.avatar||'';me.needsPseudo=false
+  if(canCustom){
+   if(d.accent!==undefined)me.accent=d.accent||''
+   if(d.banner!==undefined)me.banner=d.banner||''
+   if(d.mood!==undefined)me.mood=d.mood||''
+   if(d.goal!==undefined)me.goal=goalVal
+  }
+  try{
+   await save();dlg.close()
+   if(wantsPlus){act('plusinfo');return notify('Passe à Revuu+ pour enregistrer ta personnalisation !')}
+   return
+  }catch(err){Object.assign(me,prev);return notify(err?.message||'Enregistrement impossible.')}
  }
  if(f.id==='privnote'){me.notes=me.notes||{};if(value)me.notes[d.video]=value;else delete me.notes[d.video];await save();return notify('Note privée enregistrée.')}
  if(f.id==='log'){
