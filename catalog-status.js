@@ -4,10 +4,13 @@ const db = new DatabaseSync('videos.db', {readOnly:true, timeout:5000})
 const profiles = new DatabaseSync('revuu.db', {readOnly:true, timeout:5000})
 const format=n=>Number(n).toLocaleString('fr-FR')
 
-const {videos,channels}=db.prepare('select count(*) videos, count(distinct channelId) channels from library').get()
+const isNorm=Boolean(db.prepare("SELECT 1 FROM sqlite_master WHERE type='table' AND name='channels'").get())
+const videos=db.prepare('select count(*) n from library').get().n
+const indexed=new Set(isNorm
+ ? db.prepare('select channelId from channels').all().map(r=>r.channelId)
+ : db.prepare('select distinct channelId from library').all().map(r=>r.channelId))
+const channels=indexed.size
 console.log(format(channels)+' chaînes et '+format(videos)+' vidéos dans Revuu')
-
-const indexed=new Set(db.prepare('select distinct channelId from library').all().map(r=>r.channelId))
 if(fs.existsSync('creators.json')){
  const creators=JSON.parse(fs.readFileSync('creators.json','utf8'))
  const withSubs=[...indexed].filter(id=>creators[id]?.[0]>0).length

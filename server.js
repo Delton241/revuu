@@ -88,9 +88,15 @@ async function sbUserFromReq(req,res){
  return null
 }
 const AVATARS=['/avatars/beret.jpg','/avatars/popcorn.jpg','/avatars/gamer.jpg','/avatars/curious.jpg','/avatars/cool.jpg','/avatars/crown.jpg','/avatars/cine.jpg','/avatars/chef.jpg','/avatars/pirate.jpg','/avatars/astro.jpg','/avatars/ninja.jpg']
-function makeProfile(id,name,email='',avatar=''){
+const defaultHandle=id=>'Cinéphile '+String(id||'').slice(0,4)
+const normName=s=>String(s||'').trim().normalize('NFKC').toLowerCase()
+const sanitizePeople=(list,selfId)=>list.map(p=>{
+ const {stripeCustomer,...pub}=p
+ return p.id===selfId?pub:{...pub,email:undefined,notes:undefined,needsPseudo:undefined}
+})
+function makeProfile(id,name,email='',avatar='',needsPseudo=false){
  const pick=avatar||AVATARS[crypto.randomInt(AVATARS.length)]
- return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(pick),email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
+ return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(pick),email,plus:false,...(needsPseudo?{needsPseudo:true}:{}),seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
 }
 async function cloudPeople(){
  const r=await sbRest('/member_state?select=data&order=updated_at.desc')
@@ -108,10 +114,11 @@ app.use('/api',async(req,res,next)=>{
    const r=await sbRest('/member_state?id=eq.'+sess.user.id+'&select=data',{jwt:sess.jwt})
    let data=r.data?.[0]?.data
    if(!data){
-    data=makeProfile(sess.user.id.slice(0,12),sess.user.user_metadata?.name||sess.user.email.split('@')[0],sess.user.email)
+    const chosenName=sess.user.app_metadata?.provider==='email'?String(sess.user.user_metadata?.name||'').trim():''
+    data=makeProfile(sess.user.id.slice(0,12),chosenName||defaultHandle(sess.user.id),sess.user.email,'',!chosenName)
     await sbRest('/member_state',{method:'POST',jwt:sess.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:sess.user.id,data}})
    }
-   req.user={...makeProfile(sess.user.id.slice(0,12),sess.user.email.split('@')[0]),...data,email:sess.user.email}
+   req.user={...makeProfile(sess.user.id.slice(0,12),defaultHandle(sess.user.id)),...data,email:sess.user.email}
   }else{
    req.user=makeProfile('guest','Invité')
   }
@@ -177,11 +184,11 @@ async function sbAuth(path,body){
  const data=await r.json().catch(()=>({}))
  return {ok:r.ok,status:r.status,data}
 }
-function attachAccount(res,sbUser,fallbackName){
+function attachAccount(res,sbUser,fallbackName,needsPseudo=false){
  const tok='sb_'+sbUser.id.replace(/-/g,'')
  const row=db.prepare('SELECT data FROM profiles WHERE token=?').get(tok)
  if(!row){
-  const u={id:sbUser.id.slice(0,12),name:(fallbackName||sbUser.email.split('@')[0]).slice(0,30),bio:'',email:sbUser.email,plus:false,seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
+  const u=makeProfile(sbUser.id.slice(0,12),fallbackName||defaultHandle(sbUser.id),sbUser.email,'',needsPseudo)
   db.prepare('INSERT INTO profiles VALUES(?,?)').run(tok,JSON.stringify(u))
  }
  res.cookie('revuu',tok,{httpOnly:true,sameSite:'strict',maxAge:31536000000})
@@ -192,6 +199,10 @@ app.post('/api/auth/signup',async(req,res)=>{
  const password=String(req.body?.password||'')
  const name=String(req.body?.name||'').trim().slice(0,30)
  if(!email.includes('@')||password.length<6)return res.status(400).json({error:'Email valide et mot de passe (6 car. min) requis.'})
+ if(name){
+  const existing=CLOUD?await cloudPeople():rows('profiles')
+  if(existing.some(p=>normName(p.name)===normName(name)))return res.status(409).json({error:'Ce pseudo est déjà pris.'})
+ }
  const r=await sbAuth('/signup',{email,password,data:{name}})
  if(!r.ok)return res.status(r.status).json({error:r.data?.msg||r.data?.error_description||'Inscription impossible.'})
  const user=r.data?.user||r.data
@@ -227,10 +238,10 @@ app.post('/api/auth/session',async(req,res)=>{
   setAuthCookies(res,{access_token,refresh_token})
   const cur=await sbRest('/member_state?id=eq.'+user.id+'&select=data',{jwt:access_token})
   if(!cur.data?.[0]){
-   const u=makeProfile(user.id.slice(0,12),user.user_metadata?.full_name||user.user_metadata?.name||user.email.split('@')[0],user.email)
+   const u=makeProfile(user.id.slice(0,12),defaultHandle(user.id),user.email,'',true)
    await sbRest('/member_state',{method:'POST',jwt:access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
   }
- }else attachAccount(res,user,user.user_metadata?.full_name||user.user_metadata?.name)
+ }else attachAccount(res,user,defaultHandle(user.id),true)
  res.json({ok:true,email:user.email})
 })
 app.get('/api/auth/google',(req,res)=>{
@@ -306,7 +317,7 @@ app.get('/api/state',async(req,res)=>{
  if(!cachedThemes||Date.now()-cachedThemesAt>300000){cachedThemes=channelsMeta.summary(library.indexedChannels());cachedThemesAt=Date.now()}
  const themes=cachedThemes
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
- const safePeople=people.map(p=>p.id===req.user.id?p:{...p,notes:undefined})
+ const safePeople=sanitizePeople(people,req.user.id)
  res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,stripeYearly:Boolean(STRIPE_KEY&&STRIPE_PRICE_YEARLY),email:req.user.email||''},people:safePeople,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
 })
 app.get('/api/search',async(req,res)=>{
@@ -320,8 +331,11 @@ app.get('/api/search',async(req,res)=>{
 app.post('/api/save',async(req,res)=>{
  if(CLOUD&&!req.sb)return res.status(401).json({error:'Connecte-toi pour enregistrer ton journal.'})
  let u=req.body
- if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='plus'?(u.plus!==undefined&&typeof u.plus!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent'||k==='pinnedLog')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
+ if(u.id!==req.user.id||Object.keys(req.user).some(k=>k==='stripeCustomer'?false:(k==='plus'||k==='needsPseudo')?(u[k]!==undefined&&typeof u[k]!=='boolean'):(k==='notes')?(u.notes!==undefined&&(typeof u.notes!=='object'||Array.isArray(u.notes))):(k==='email'||k==='avatar'||k==='banner'||k==='accent'||k==='pinnedLog')?(u[k]!==undefined&&typeof u[k]!=='string'):Array.isArray(req.user[k])?!Array.isArray(u[k]):typeof u[k]!=='string'))return res.sendStatus(400)
  if(u.plus!==undefined&&typeof u.plus!=='boolean')return res.sendStatus(400)
+ if(u.needsPseudo!==undefined&&typeof u.needsPseudo!=='boolean')return res.sendStatus(400)
+ u.name=String(u.name||'').trim().slice(0,30)
+ if(!u.name)return res.sendStatus(400)
  if(u.pinnedLog!==undefined&&(typeof u.pinnedLog!=='string'||u.pinnedLog.length>64))return res.sendStatus(400)
  if(u.accent!==undefined&&(typeof u.accent!=='string'||(u.accent&&!/^#[0-9a-fA-F]{6}$/.test(u.accent))))return res.sendStatus(400)
  if(u.banner!==undefined&&(typeof u.banner!=='string'||u.banner.length>32))return res.sendStatus(400)
@@ -334,16 +348,23 @@ app.post('/api/save',async(req,res)=>{
  const unchangedAvatar=u.avatar===req.user.avatar
  if(u.avatar!==undefined&&!isPreset&&!unchangedAvatar&&!(isCustom&&(!CLOUD||req.user.plus)))return res.status(403).send('Photo personnalisée réservée à Revuu+')
  if(req.user.email)u.email=req.user.email
+ if(req.user.stripeCustomer)u.stripeCustomer=req.user.stripeCustomer
+ else delete u.stripeCustomer
+ if(CLOUD)u.plus=Boolean(req.user.plus)
  if(u.logs.some(l=>!l||typeof l!=='object'||!l.id)||u.lists.some(l=>!Array.isArray(l?.ids)))return res.sendStatus(400)
  const referenced=new Set([...u.seen,...u.later,...u.likes,...u.fav,...u.logs.map(l=>l.id),...u.lists.flatMap(l=>l.ids)])
  for(const id of referenced)if(typeof id!=='string'||!library.find(id))return res.status(400).send('Vidéo absente du catalogue')
+ if(normName(u.name)!==normName(req.user.name)){
+  const existing=CLOUD?await cloudPeople():rows('profiles')
+  if(existing.some(p=>p.id!==req.user.id&&normName(p.name)===normName(u.name)))return res.status(409).json({error:'Ce pseudo est déjà pris.'})
+ }
  if(CLOUD){
   const r=await sbRest('/member_state',{method:'POST',jwt:req.sb.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:req.sb.user.id,data:u}})
   if(!r.ok)return res.status(500).send('Erreur sauvegarde Supabase')
-  return res.json(await cloudPeople())
+  return res.json(sanitizePeople(await cloudPeople(),req.user.id))
  }
  db.prepare('UPDATE profiles SET data=? WHERE token=?').run(JSON.stringify(u),req.key)
- res.json(rows('profiles'))
+ res.json(sanitizePeople(rows('profiles'),req.user.id))
 })
 const chanAvatarCache=new Map()
 app.get('/api/channel-avatar/:cid',async(req,res)=>{

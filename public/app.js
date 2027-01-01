@@ -867,7 +867,7 @@ function log(v,key){
  rate()
 }
 function notify(s){clearTimeout(timer);let el=$('aside');(dlg.open?dlg:document.body).append(el||document.createElement('aside'));$('aside').textContent=s;timer=setTimeout(()=>{$('aside')?.remove()},3000)}
-const post=async(path,data)=>{let r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(r.status===401){act('auth/login');throw Error('Connexion requise')}if(!r.ok)throw Error('Échec de la requête');return r.json()}
+const post=async(path,data)=>{let r=await fetch('/api/'+path,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(data)});if(r.status===401){act('auth/login');throw Error('Connexion requise')}if(!r.ok){const err=await r.json().catch(()=>null);throw Error(err?.error||'Échec de la requête')}return r.json()}
 async function save(){
  people=await post('save',me);me=P(me.id);render()
 }
@@ -1235,7 +1235,22 @@ async function submit(f){
   return notify(r.added?'Suggestion enregistrée pour examen.':'Cette chaîne a déjà été proposée.')
  }
  let key=uid(),time=Date.now()
- if(f.id==='edit'){me.name=value;me.bio=d.bio;me.avatar=d.avatar||'';if(d.accent!==undefined)me.accent=d.accent||'';if(d.banner!==undefined)me.banner=d.banner||''}
+ const pseudoTaken=n=>people.some(p=>p.id!==me.id&&p.name.trim().normalize('NFKC').toLowerCase()===n.trim().normalize('NFKC').toLowerCase())
+ if(f.id==='choosepseudo'){
+  if(value.length<2)return notify('Ton pseudo doit faire au moins 2 caractères.')
+  if(pseudoTaken(value))return notify('Ce pseudo est déjà pris.')
+  const prev={name:me.name,avatar:me.avatar,needsPseudo:me.needsPseudo}
+  me.name=value.slice(0,30)
+  me.avatar=d.avatar||me.avatar||''
+  me.needsPseudo=false
+  try{await save();dlg.close();return notify('Bienvenue, '+me.name+' !')}catch(err){Object.assign(me,prev);return notify(err?.message||'Enregistrement impossible.')}
+ }
+ if(f.id==='edit'){
+  if(value.toLowerCase()!==me.name.toLowerCase()&&pseudoTaken(value))return notify('Ce pseudo est déjà pris.')
+  const prev={name:me.name,bio:me.bio,avatar:me.avatar,needsPseudo:me.needsPseudo,accent:me.accent,banner:me.banner}
+  me.name=value;me.bio=d.bio;me.avatar=d.avatar||'';me.needsPseudo=false;if(d.accent!==undefined)me.accent=d.accent||'';if(d.banner!==undefined)me.banner=d.banner||''
+  try{await save();dlg.close();return}catch(err){Object.assign(me,prev);return notify(err?.message||'Enregistrement impossible.')}
+ }
  if(f.id==='privnote'){me.notes=me.notes||{};if(value)me.notes[d.video]=value;else delete me.notes[d.video];await save();return notify('Note privée enregistrée.')}
  if(f.id==='log'){
  let prev=me.logs.find(l=>l.key===d.key)
@@ -1314,7 +1329,7 @@ document.onclick=e=>{
  if(a.startsWith('video/'))dlg.dataset.video=a.split('/')[1]
  act(a).catch(()=>notify('Action impossible, recharge la page.'))
 }
-document.onsubmit=e=>{e.preventDefault();$('#quick-search')?.classList.remove('open');submit(e.target).catch(()=>notify('Enregistrement impossible.'))}
+document.onsubmit=e=>{e.preventDefault();$('#quick-search')?.classList.remove('open');submit(e.target).catch(err=>notify(err?.message||'Enregistrement impossible.'))}
 onhashchange=()=>{dlg.close();render()}
 document.onkeydown=e=>{
  if(e.key==='Escape'){dlg.close();$('#quick-search')?.classList.remove('open')}
@@ -1323,6 +1338,10 @@ document.onkeydown=e=>{
  }
 }
 if('serviceWorker' in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
+function openChoosePseudo(){
+ const gallery='<div class="avatar-gallery">'+PRESET_AVATARS.map(([src,lbl])=>b('pick-avatar/'+src,'<img src="'+src+'" alt="'+esc(lbl)+'">','avatar-opt'+(me.avatar===src?' chosen':''),lbl)).join('')+'</div>'
+ form('choosepseudo','Bienvenue sur Revuu !','<p class="muted" style="margin:0 0 12px">Choisis ton pseudo et ta mascotte (ton nom Google n’est jamais affiché).</p><div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div>'+gallery+'<label>Ton pseudo<input name="value" required minlength="2" maxlength="30" placeholder="Ex. CineFan, Léo42…" autofocus></label>','C’est parti')
+}
 async function init(){
  if(location.hash.includes('access_token=')){
   const hp=new URLSearchParams(location.hash.slice(1))
@@ -1343,6 +1362,7 @@ async function init(){
  people=s.people;me=P(s.id)||guestProfile()
  me.channels=me.channels.map(n=>n==='Le Grand JD'?'LE GRAND JD':n)
  render()
+ if(me.needsPseudo&&!isGuest()&&!dlg.open)openChoosePseudo()
 }
 init().catch(()=>main.innerHTML=empty('Chargement impossible. Actualise la page.'))
 onfocus=()=>{if(me&&!dlg.open&&document.activeElement.tagName!=='INPUT')init()}
