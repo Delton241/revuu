@@ -36,6 +36,7 @@ app.post('/api/stripe/webhook',express.raw({type:'application/json'}),async(req,
   cur.plus=Boolean(val)
   if(custId)cur.stripeCustomer=custId
   await fetch(SB_URL+'/rest/v1/member_state?id=eq.'+userId,{method:'PATCH',headers:{apikey:SB_SERVICE,Authorization:'Bearer '+SB_SERVICE,'Content-Type':'application/json'},body:JSON.stringify({data:cur})})
+  invalidateCloudPeople()
  }
  if(ev.type==='checkout.session.completed')await setPlus(obj.client_reference_id,true,obj.customer)
  if(ev.type==='customer.subscription.deleted'&&obj.metadata?.user_id)await setPlus(obj.metadata.user_id,false,obj.customer)
@@ -98,9 +99,17 @@ function makeProfile(id,name,email='',avatar='',needsPseudo=false){
  const pick=avatar||AVATARS[crypto.randomInt(AVATARS.length)]
  return {id,name:String(name||'Cinéphile').slice(0,30),bio:'',avatar:String(pick),email,plus:false,...(needsPseudo?{needsPseudo:true}:{}),seen:[],later:[],likes:[],fav:[],follow:[],logs:[],lists:[],hearts:[],comments:[],channels:[]}
 }
-async function cloudPeople(){
- const r=await sbRest('/member_state?select=data&order=updated_at.desc')
- return Array.isArray(r.data)?r.data.map(x=>x.data).filter(x=>x&&x.id):[]
+let cloudPeopleCache=null,cloudPeopleAt=0,cloudPeoplePending=null
+function invalidateCloudPeople(){cloudPeopleCache=null;cloudPeopleAt=0}
+async function cloudPeople(force=false){
+ if(!force&&cloudPeopleCache&&Date.now()-cloudPeopleAt<20000)return cloudPeopleCache
+ if(!force&&cloudPeoplePending)return cloudPeoplePending
+ cloudPeoplePending=sbRest('/member_state?select=data&order=updated_at.desc').then(r=>{
+  const list=Array.isArray(r.data)?r.data.map(x=>x.data).filter(x=>x&&x.id):[]
+  cloudPeopleCache=list;cloudPeopleAt=Date.now();cloudPeoplePending=null
+  return list
+ }).catch(e=>{cloudPeoplePending=null;if(cloudPeopleCache)return cloudPeopleCache;throw e})
+ return cloudPeoplePending
 }
 app.use('/api',async(req,res,next)=>{
  res.set('Cache-Control','no-store')
@@ -117,6 +126,7 @@ app.use('/api',async(req,res,next)=>{
     const chosenName=sess.user.app_metadata?.provider==='email'?String(sess.user.user_metadata?.name||'').trim():''
     data=makeProfile(sess.user.id.slice(0,12),chosenName||defaultHandle(sess.user.id),sess.user.email,'',!chosenName)
     await sbRest('/member_state',{method:'POST',jwt:sess.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:sess.user.id,data}})
+    invalidateCloudPeople()
    }
    req.user={...makeProfile(sess.user.id.slice(0,12),defaultHandle(sess.user.id)),...data,email:sess.user.email}
   }else{
@@ -212,6 +222,7 @@ app.post('/api/auth/signup',async(req,res)=>{
    setAuthCookies(res,r.data)
    const u=makeProfile(user.id.slice(0,12),name||user.email.split('@')[0],user.email)
    await sbRest('/member_state',{method:'POST',jwt:r.data.access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
+   invalidateCloudPeople()
   }else attachAccount(res,user,name)
   return res.json({ok:true,email:user.email,confirmRequired:false})
  }
@@ -241,6 +252,7 @@ app.post('/api/auth/session',async(req,res)=>{
   if(!cur.data?.[0]){
    const u=makeProfile(user.id.slice(0,12),defaultHandle(user.id),user.email,'',true)
    await sbRest('/member_state',{method:'POST',jwt:access_token,headers:{Prefer:'resolution=merge-duplicates'},body:{id:user.id,data:u}})
+   invalidateCloudPeople()
   }
  }else attachAccount(res,user,defaultHandle(user.id),true)
  res.json({ok:true,email:user.email})
@@ -307,7 +319,7 @@ app.post('/api/report',async(req,res)=>{
 const featuredIds=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4','CnMLdZ_ql0U','vc0Zh1ksKc0','BwDhv2C8vH4','ioqIa5sTcUg','UgptF8QkDPs','8c_wsHwZeyw','AxpyNjD31qI','tqlO9KrD8vc','C6x8hMTs2g8']
 let cachedThemes=null,cachedThemesAt=0
 app.get('/api/state',async(req,res)=>{
- const people=CLOUD?await cloudPeople():rows('profiles')
+ const people=CLOUD?[...(await cloudPeople())]:rows('profiles')
  if(CLOUD&&req.sb&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
  const ids=new Set([...featuredIds,...catalog.slice(0,120).map(v=>v.id)])
  for(const p of people){
@@ -371,7 +383,8 @@ app.post('/api/save',async(req,res)=>{
  if(CLOUD){
   const r=await sbRest('/member_state',{method:'POST',jwt:req.sb.jwt,headers:{Prefer:'resolution=merge-duplicates'},body:{id:req.sb.user.id,data:u}})
   if(!r.ok)return res.status(500).send('Erreur sauvegarde Supabase')
-  return res.json(sanitizePeople(await cloudPeople(),req.user.id))
+  invalidateCloudPeople()
+  return res.json(sanitizePeople(await cloudPeople(true),req.user.id))
  }
  db.prepare('UPDATE profiles SET data=? WHERE token=?').run(JSON.stringify(u),req.key)
  res.json(sanitizePeople(rows('profiles'),req.user.id))
@@ -435,7 +448,7 @@ app.get('/v/:id',(req,res)=>{
 })
 app.get('/u/:id',async(req,res)=>{
  const id=String(req.params.id||'')
- const people=CLOUD?await cloudPeople():rows('profiles')
+ const people=CLOUD?[...(await cloudPeople())]:rows('profiles')
  const p=people.find(x=>x.id===id)
  if(!p)return res.redirect('/#profile/'+encodeURIComponent(id))
  const desc=p.seen.length+' vidéos vues · '+p.logs.length+' visionnages sur Revuu'+(p.bio?' — '+p.bio:'')
