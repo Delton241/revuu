@@ -416,11 +416,16 @@ const baseHtml=fs.readFileSync('public/index.html','utf8')
 const escHtml=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function ogPage(title,desc,image,hashTarget){
  const safeHash=JSON.stringify('/#'+hashTarget).replaceAll('<','\\u003c')
- return baseHtml
+ let html=baseHtml
   .replace(/<title>.*?<\/title>/,()=>'<title>'+escHtml(title)+'</title>')
   .replace(/<meta property="og:title" content="[^"]*">/,()=>'<meta property="og:title" content="'+escHtml(title)+'">')
   .replace(/<meta property="og:description" content="[^"]*">/,()=>'<meta property="og:description" content="'+escHtml(desc)+'">')
-  .replace(/<\/head>|<body>/,()=>(image?'<meta property="og:image" content="'+escHtml(image)+'">':'')+'<script>location.replace('+safeHash+')</script><body>')
+ if(image){
+  html=html
+   .replace(/<meta property="og:image" content="[^"]*">/,()=>'<meta property="og:image" content="'+escHtml(image)+'">')
+   .replace(/<meta name="twitter:image" content="[^"]*">/,()=>'<meta name="twitter:image" content="'+escHtml(image)+'">')
+ }
+ return html.replace(/<\/head>|<body>/,()=>'<script>location.replace('+safeHash+')</script><body>')
 }
 app.get('/v/:id',(req,res)=>{
  const id=String(req.params.id||'')

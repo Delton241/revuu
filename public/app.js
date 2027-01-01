@@ -851,9 +851,10 @@ function drawVideoPage(v,related=[]){
  const maxD=Math.max(1,...dist)
  const myLog=me.logs.find(l=>l.id===v.id)
  const myRate=myLog?.rating||0
+ const vfInit=myRate||2.5
  const quickStars='<div class="fast-rate"><span class="muted" style="font-size:12px">Note rapide</span>'+
   '<div class="fast-stars rate-desktop">'+Array.from({length:10},(_,i)=>{const r=(i+1)/2;return b('fastrate/'+v.id+'/'+r,'<span>★</span>',myRate>=r?'lime':'','Noter '+r+'/5')}).join('')+'</div>'+
-  '<div class="rate-mobile m-rate-box" data-vid="'+esc(v.id)+'"><div class="m-stars-row"><div class="m-stars-disp" id="vf-stars">'+svgStarsRow(myRate)+'</div><strong class="m-rate-val" id="vf-val">'+(myRate?'★ '+myRate+'/5':'Glisse')+'</strong></div><input type="range" class="m-slider" id="vf-slider" min="0" max="5" step="0.5" value="'+myRate+'" aria-label="Note de 0 à 5"><button type="button" class="glass full m-rate-go" id="vf-go" data-act="fastrate/'+v.id+'/'+myRate+'">'+(myRate?'Mettre ★ '+myRate+'/5':'Valider la note')+'</button></div>'+
+  '<div class="rate-mobile m-rate-box" data-vid="'+esc(v.id)+'"><div class="m-stars-row"><div class="m-stars-disp" id="vf-stars">'+svgStarsRow(vfInit)+'</div><strong class="m-rate-val" id="vf-val">★ '+vfInit+'/5'+(STAR_WORDS[vfInit]?' · '+STAR_WORDS[vfInit]:'')+'</strong></div><input type="range" class="m-slider" id="vf-slider" min="0.5" max="5" step="0.5" value="'+vfInit+'" aria-label="Note de 0.5 à 5"><button type="button" class="glass full m-rate-go" id="vf-go" data-act="fastrate/'+v.id+'/'+vfInit+'">'+(myRate?'Mettre ★ '+vfInit+'/5':'Valider ★ '+vfInit+'/5')+'</button></div>'+
  '</div>'
  const logCta=myLog?btn('log/'+v.id+'/'+myLog.key,'pencil','Modifier ma note'+(myLog.rating?' (★ '+myLog.rating+')':''),'primary full')+btn('log/'+v.id,'plus','+ Nouveau visionnage','chip full'):btn('log/'+v.id,'star','Noter / écrire une critique','primary full')
  main.innerHTML='<section class="video-page"><div class="video-backdrop">'+img(v,true)+'</div><div class="video-layout"><div class="video-main">'+
@@ -893,7 +894,7 @@ function video(v){go('video/'+v.id)}
 function form(name,label,html,action='Enregistrer'){
  modal('<form id="'+name+'"><h2>'+esc(label)+'</h2>'+html+'<button type="submit" class="primary">'+action+'</button></form>')
 }
-const STAR_WORDS={0:'Pas aimé',0.5:'À oublier',1:'Très faible',1.5:'Faible',2:'Moyen',2.5:'Sympa',3:'Pas mal',3.5:'Bon',4:'Très bon',4.5:'Incroyable',5:'Chef-d’œuvre'}
+const STAR_WORDS={0.5:'À oublier',1:'Très faible',1.5:'Faible',2:'Moyen',2.5:'Sympa',3:'Pas mal',3.5:'Bon',4:'Très bon',4.5:'Incroyable',5:'Chef-d’œuvre'}
 function svgStarsRow(val){
  return Array.from({length:5},(_,i)=>{
   const n=i+1,cls=val>=n?' is-full':(val>=n-0.5?' is-half':'')
@@ -912,12 +913,12 @@ function rate(){
  const box=$('#stars')
  if(!box)return
  box.innerHTML='<div class="rate-desktop">'+Array.from({length:10},(_,i)=>b('rate/'+(i+1)/2,'<span>★</span>',stars>=(i+1)/2?'lime':'',((i+1)/2)+'/5')).join('')+' '+(stars||'–')+'/5'+(STAR_WORDS[stars]?'<span class="star-word">'+STAR_WORDS[stars]+'</span>':'')+'</div>'+
-  '<div class="rate-mobile m-rate-box"><div class="m-stars-row"><div class="m-stars-disp" id="log-m-stars">'+svgStarsRow(stars)+'</div><strong class="m-rate-val" id="log-m-val">'+(stars?'★ '+stars+'/5'+(STAR_WORDS[stars]?' · '+STAR_WORDS[stars]:''):'Sans note (0)')+'</strong></div><input type="range" class="m-slider" id="log-m-slider" min="0" max="5" step="0.5" value="'+stars+'" aria-label="Note de 0 à 5"></div>'
+  '<div class="rate-mobile m-rate-box"><div class="m-stars-row"><div class="m-stars-disp" id="log-m-stars">'+svgStarsRow(stars)+'</div><strong class="m-rate-val" id="log-m-val">'+(stars?'★ '+stars+'/5'+(STAR_WORDS[stars]?' · '+STAR_WORDS[stars]:''):'Non notée')+'</strong></div><input type="range" class="m-slider" id="log-m-slider" min="0.5" max="5" step="0.5" value="'+(stars||2.5)+'" aria-label="Note de 0.5 à 5">'+(stars?b('rate/'+stars,'Retirer la note','chip'):'')+'</div>'
  const sl=$('#log-m-slider')
  if(sl)sl.oninput=()=>{
   stars=Number(sl.value)
   paintSvgStars($('#log-m-stars'),stars)
-  if($('#log-m-val'))$('#log-m-val').textContent=stars?'★ '+stars+'/5'+(STAR_WORDS[stars]?' · '+STAR_WORDS[stars]:''):'Sans note (0)'
+  if($('#log-m-val'))$('#log-m-val').textContent='★ '+stars+'/5'+(STAR_WORDS[stars]?' · '+STAR_WORDS[stars]:'')
  }
 }
 function log(v,key){
@@ -1244,14 +1245,13 @@ function openQuickRate(reset=false){
    '<button type="button" class="qr-hit right" data-act="qrate/rate/'+id+':'+n+'" data-r="'+n+'" aria-label="Noter '+n+' sur 5"></button>'+
   '</div>'
  }).join('')
- modal('<div class="qr-stage"><div class="qr-top"><span class="plus-pill">'+icon('zap')+' Notation rapide</span><span class="qr-progress">'+(quickDone?quickDone+' notée'+(quickDone>1?'s':''):'Note de 0 à 5')+'</span></div>'+
+ modal('<div class="qr-stage"><div class="qr-top"><span class="plus-pill">'+icon('zap')+' Notation rapide</span><span class="qr-progress">'+(quickDone?quickDone+' notée'+(quickDone>1?'s':''):'Note de 0.5 à 5')+'</span></div>'+
  '<div class="qr-card" id="qr-card">'+
   '<div class="qr-poster">'+img(v,true)+(v.dur?'<small>'+esc(v.dur)+'</small>':'')+'<div class="qr-stamp" id="qr-stamp"></div></div>'+
   '<div class="qr-info"><div class="qr-chan">'+esc(v.channel)+'</div><div class="qr-title">'+esc(v.title)+'</div></div>'+
   '<div class="qr-rate-box">'+
    '<div class="rate-desktop qr-desk-wrap">'+
     '<div class="qr-star-bar" id="qr-star-bar">'+
-     '<button type="button" class="qr-zero" data-act="qrate/rate/'+id+':0" data-r="0" title="Noter 0 / 5">0</button>'+
      starsHtml+
     '</div>'+
     '<div class="qr-hint" id="qr-hint">Clique une étoile · <span class="qr-dir-l">← &lt;2.5</span> · <span class="qr-dir-u">↑ 2.5</span> · <span class="qr-dir-r">→ &gt;2.5</span></div>'+
@@ -1259,7 +1259,7 @@ function openQuickRate(reset=false){
    '<div class="rate-mobile m-rate-box" style="width:100%;padding:0;background:none;border:0">'+
     '<div class="m-stars-disp" id="qr-m-stars" style="justify-content:center">'+svgStarsRow(2.5)+'</div>'+
     '<div class="qr-hint" id="qr-m-hint"><strong class="qr-dir-u">★ 2.5/5 · Sympa</strong> <span class="muted">(↑ Moyen)</span></div>'+
-    '<input type="range" class="m-slider" id="qr-m-slider" min="0" max="5" step="0.5" value="2.5" aria-label="Note de 0 à 5">'+
+    '<input type="range" class="m-slider" id="qr-m-slider" min="0.5" max="5" step="0.5" value="2.5" aria-label="Note de 0.5 à 5">'+
     '<button type="button" class="primary full m-rate-go" id="qr-m-go" data-act="qrate/rate/'+id+':2.5">Valider ★ 2.5/5</button>'+
    '</div>'+
   '</div>'+
@@ -1274,7 +1274,6 @@ function openQuickRate(reset=false){
     el.classList.toggle('is-full',val>=idx)
     el.classList.toggle('is-half',val>=idx-0.5&&val<idx)
    })
-   bar.querySelector('.qr-zero')?.classList.toggle('active',val===0)
    if(val===null){hint.innerHTML=defaultHint;return}
    const dir=val===2.5?'↑ Moyen':val<2.5?'← Bof':'→ Validé'
    const cls=val===2.5?'u':val<2.5?'l':'r'
