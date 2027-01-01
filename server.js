@@ -153,6 +153,7 @@ app.get('/api/proposals',(req,res)=>{
  res.json(db.prepare('SELECT handle,created,state FROM proposals ORDER BY created DESC').all())
 })
 app.post('/api/proposals/review',(req,res)=>{
+ if(CLOUD)return res.status(403).json({error:'Modération réservée au tableau Supabase'})
  const handle=String(req.body?.handle||'').trim().toLowerCase()
  const state=String(req.body?.state||'')
  if(!handle||!['pending','approved','rejected'].includes(state))return res.sendStatus(400)
@@ -367,6 +368,10 @@ app.post('/api/save',async(req,res)=>{
  res.json(sanitizePeople(rows('profiles'),req.user.id))
 })
 const chanAvatarCache=new Map()
+function setChanAvatar(cid,url){
+ if(chanAvatarCache.size>=1000)chanAvatarCache.delete(chanAvatarCache.keys().next().value)
+ chanAvatarCache.set(cid,{url,at:Date.now()})
+}
 app.get('/api/channel-avatar/:cid',async(req,res)=>{
  const cid=String(req.params.cid||'')
  if(!/^UC[\w-]{22}$/.test(cid))return res.sendStatus(400)
@@ -378,10 +383,10 @@ app.get('/api/channel-avatar/:cid',async(req,res)=>{
  }
  try{
   const r=await fetch('https://www.youtube.com/channel/'+cid,{headers:{'User-Agent':'Mozilla/5.0','Cookie':'SOCS=CAISHAgBEhJnd3NfMjAyMzA4MTAtMF9SQzIaAmZyIAEaBgiAo_CmBg'},signal:AbortSignal.timeout(4000)})
-  if(!r.ok){chanAvatarCache.set(cid,{url:'',at:Date.now()});return res.sendStatus(404)}
+  if(!r.ok){setChanAvatar(cid,'');return res.sendStatus(404)}
   const html=await r.text()
   const url=html.match(/<meta property="og:image" content="(https:\/\/yt3\.[^"]+)"/)?.[1]||''
-  chanAvatarCache.set(cid,{url,at:Date.now()})
+  setChanAvatar(cid,url)
   if(!url)return res.sendStatus(404)
   res.set('Cache-Control','public, max-age=86400')
   return res.redirect(url)
@@ -401,11 +406,12 @@ app.get('/api/thumb/:id',async(req,res)=>{
 const baseHtml=fs.readFileSync('public/index.html','utf8')
 const escHtml=s=>String(s||'').replaceAll('&','&amp;').replaceAll('<','&lt;').replaceAll('>','&gt;').replaceAll('"','&quot;')
 function ogPage(title,desc,image,hashTarget){
+ const safeHash=JSON.stringify('/#'+hashTarget).replaceAll('<','\\u003c')
  return baseHtml
-  .replace(/<title>.*?<\/title>/,'<title>'+escHtml(title)+'</title>')
-  .replace(/<meta property="og:title" content="[^"]*">/,'<meta property="og:title" content="'+escHtml(title)+'">')
-  .replace(/<meta property="og:description" content="[^"]*">/,'<meta property="og:description" content="'+escHtml(desc)+'">')
-  .replace(/<\/head>|<body>/,(image?'<meta property="og:image" content="'+escHtml(image)+'">':'')+'<script>location.replace("/#'+hashTarget+'")</script><body>')
+  .replace(/<title>.*?<\/title>/,()=>'<title>'+escHtml(title)+'</title>')
+  .replace(/<meta property="og:title" content="[^"]*">/,()=>'<meta property="og:title" content="'+escHtml(title)+'">')
+  .replace(/<meta property="og:description" content="[^"]*">/,()=>'<meta property="og:description" content="'+escHtml(desc)+'">')
+  .replace(/<\/head>|<body>/,()=>(image?'<meta property="og:image" content="'+escHtml(image)+'">':'')+'<script>location.replace('+safeHash+')</script><body>')
 }
 app.get('/v/:id',(req,res)=>{
  const id=String(req.params.id||'')
