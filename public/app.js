@@ -379,7 +379,7 @@ function statsView(p,logs,ratings){
   return '<div class="tier-stat"><div class="row"><span class="tier-badge '+k+'">'+icon(sym)+label+'</span><b>'+n+' ('+pct+'%)</b></div><div class="progress '+k+'"><i style="width:'+pct+'%"></i></div></div>'
  }).join('')+'</div>':empty('Aucune donnée d’abonnés associée à tes visionnages pour le moment.'))+'</div>'+
  heatmapHtml(p)+
- '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · dès 1,50 €/mois</span><h3>Soutiens Revuu & personnalise tout</h3><p>Bannière & couleur de profil, Top 8 favoris, Rewind illimité, calendrier 365 jours, notes privées, photo perso et badge Revuu+. <strong>2 mois offerts avec l’abonnement annuel.</strong></p></div><div class="line wrap">'+
+ '<div class="plus-banner"><div><span class="plus-pill">'+icon('sparkles')+' Revuu+ · dès 1,25 €/mois</span><h3>Soutiens Revuu & personnalise tout</h3><p>Bannière & couleur de profil, Top 8 favoris, Rewind illimité, calendrier 365 jours, notes privées, photo perso et badge Revuu+. <strong>-37 % avec l’abonnement annuel (14,99 €/an).</strong></p></div><div class="line wrap">'+
  btn('rewind/'+p.id+'/month/0','sparkles','Voir le Rewind','primary')+
  (p===me?(authInfo.stripe?(me.plus?btn('stripe-portal','credit-card','Gérer mon abonnement','glass'):btn('plusinfo','crown','Passer à Revuu+','primary')):(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Revuu+ actif (test)':'Tester Revuu+','chip'+(me.plus?' active':'')):''))+btn('export','download','Exporter (JSON)','glass'):'')+
  (!authInfo.stripe||me.plus?btn('plusinfo','info','Offres','chip'):'')+'</div></div>'
@@ -584,7 +584,7 @@ function openTasteDuel(other){
  if(authInfo.cloud&&!me.plus){
   return modal('<h2>Duel de goûts</h2>'+head+
    '<div class="duel-teaser"><div class="duel-blur" aria-hidden="true"><h3 class="duel-sub">Coups de cœur en commun</h3><div class="duel-row"><b>Vidéo culte partagée</b><span>★ 5 vs ★ 4.5</span></div><h3 class="duel-sub">Plus gros désaccord</h3><div class="duel-row"><b>Débat ciné YouTube</b><span>Toi : ★ 4.5 · '+esc(other.name)+' : ★ 2</span></div></div>'+
-   '<div class="duel-ov">'+btn('plusinfo','crown','Débloquer le duel complet · Revuu+','primary')+'<p class="duel-note">Dès 1,50 €/mois · 2 mois offerts</p></div></div>')
+   '<div class="duel-ov">'+btn('plusinfo','crown','Débloquer le duel complet · Revuu+','primary')+'<p class="duel-note">Dès 1,25 €/mois · -37 % en annuel</p></div></div>')
  }
  const aMap=new Map(),bMap=new Map()
  for(const l of me.logs)if(l.rating&&!aMap.has(l.id))aMap.set(l.id,l.rating)
@@ -1060,7 +1060,7 @@ async function act(path){
   const plans=me.plus&&authInfo.stripe
    ?btn('stripe-portal','credit-card','Gérer mon abonnement','glass full')
    :'<div class="plus-plans'+(showYearly?'':' single')+'">'+
-    (showYearly?'<div class="plan-card featured"><div class="plan-top"><span class="plan-badge">'+icon('sparkles')+' 2 mois offerts</span><span class="plan-save">-25 %</span></div><div class="plan-head"><strong>Annuel</strong></div><div class="plan-price"><b>1,50 €</b><span>/mois</span></div><div class="plan-sub"><s>23,88 €</s> <strong>17,99 €/an</strong> · économise 5,89 €/an</div>'+yearlyBtn+'</div>':'')+
+    (showYearly?'<div class="plan-card featured"><div class="plan-top"><span class="plan-badge">'+icon('sparkles')+' 4 mois offerts</span><span class="plan-save">-37 %</span></div><div class="plan-head"><strong>Annuel</strong></div><div class="plan-price"><b>1,25 €</b><span>/mois</span></div><div class="plan-sub"><s>23,88 €</s> <strong>14,99 €/an</strong> · économise 8,89 €/an</div>'+yearlyBtn+'</div>':'')+
     '<div class="plan-card"><div class="plan-top"><span class="plan-tag-muted">Flexible</span></div><div class="plan-head"><strong>Mensuel</strong></div><div class="plan-price"><b>1,99 €</b><span>/mois</span></div><div class="plan-sub">Facturé chaque mois · sans engagement</div>'+(monthlyBtn||(!authInfo.cloud?btn('toggleplus','crown',me.plus?'Désactiver (test)':'Tester en local','glass full'):''))+'</div>'+
    '</div><p class="plan-foot">Résiliable en 1 clic · Sans publicité'+(authInfo.stripe?' · Paiement sécurisé Stripe':'')+'</p>'
   const perks=[

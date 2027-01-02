@@ -390,7 +390,7 @@ window.RevuuRewind=(function(){
   const needsPlus=authInfo.cloud&&!p.plus
   if(needsPlus){
    const ctas=p===me
-    ?btn('plusinfo','crown','Découvrir les offres Revuu+ (dès 1,50 €/mois)','primary')
+    ?btn('plusinfo','crown','Découvrir les offres Revuu+ (dès 1,25 €/mois)','primary')
     :''
    return '<div class="rw-stage theme-'+(isYear?'gold':'lime')+'">'+
     '<div class="rw-topbar"><span class="rewind-brand">revuu</span><div class="rw-mode-switch">'+
