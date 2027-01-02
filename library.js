@@ -103,10 +103,13 @@ function matchQuery(q){
  const words=ftsWords(q)
  return words.length?words.map(w=>'"'+w+'"*').join(' '):''
 }
+const qsCache=new Map(),searchResCache=new Map()
 function quickSearch(q){
  const term=clean(q).slice(0,80)
  if(term.length<2)return {channels:[],results:[]}
  checkVersion()
+ const hit=qsCache.get(term)
+ if(hit&&Date.now()-hit.at<300000)return hit.data
  let channels,matchedCids=[]
  if(isNorm){
   const m=chanList.filter(c=>c.clean.includes(term))
@@ -129,11 +132,20 @@ function quickSearch(q){
  }else if(!results.length&&channels.length&&!isNorm){
   results=lib.prepare('SELECT '+cols+' FROM library WHERE channel=? ORDER BY position LIMIT 5').all(channels[0])
  }
- return {channels,results}
+ const out={channels,results}
+ if(qsCache.size>120)qsCache.clear()
+ qsCache.set(term,{data:out,at:Date.now()})
+ return out
 }
 function search({q,channel,filter,theme,page,sort,quick,nochan},me,users){
  if(quick)return quickSearch(q)
  checkVersion()
+ const canCache=!filter||filter==='short'||filter==='long'
+ const resKey=canCache?[q||'',channel||'',filter||'',theme||'',page||0,sort||'',nochan||''].join('|'):''
+ if(resKey){
+  const hit=searchResCache.get(resKey)
+  if(hit&&Date.now()-hit.at<300000)return hit.data
+ }
  const term=clean(q).slice(0,200), conditions=[], params=[]
  const add=(sql,arg)=>{conditions.push(sql);if(arg!==undefined)params.push(arg)}
  if(channel){
@@ -228,7 +240,12 @@ function search({q,channel,filter,theme,page,sort,quick,nochan},me,users){
    results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start-liveExtra.length).map(hydrate)
   }
  }else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start).map(hydrate)
- return {total,channels,channelCount,results}
+ const out={total,channels,channelCount,results}
+ if(resKey){
+  if(searchResCache.size>80)searchResCache.clear()
+  searchResCache.set(resKey,{data:out,at:Date.now()})
+ }
+ return out
 }
 const chanAgg=isNorm
  ?lib.prepare('SELECT cid,count(*) videoCount,coalesce(sum(seconds),0) totalSeconds FROM library WHERE cid=?')

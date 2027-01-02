@@ -500,4 +500,8 @@ app.use(sendGzipStatic('public'))
 app.use('/icons',express.static('node_modules/lucide/dist/umd',{maxAge:'30d'}))
 app.use('/fonts',express.static('node_modules/@fontsource-variable/manrope/files',{maxAge:'30d'}))
 app.use(express.static('public',{maxAge:'5m'}))
-app.listen(+process.env.PORT||3789,process.env.HOST||'127.0.0.1')
+app.listen(+process.env.PORT||3789,process.env.HOST||'127.0.0.1',()=>{
+ setTimeout(()=>{
+  try{getBaseState();library.search({page:'0'},{seen:[],channels:[]},[])}catch{}
+ },100)
+})

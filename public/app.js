@@ -1452,7 +1452,8 @@ async function submit(f){
  else if(f.id==='log')notify('Ajouté au journal')
  else if(f.id==='reply'&&dlg.dataset.video)video(V(dlg.dataset.video))
 }
-let qsTimer,qsSeq=0
+let qsTimer,qsSeq=0,qsAbort=null
+const qsClientCache=new Map()
 function bindQuickSearch(){
  const inp=$('#search input'),box=$('#quick-search')
  if(!inp||!box)return
@@ -1468,11 +1469,27 @@ function bindQuickSearch(){
    '</div>'
   box.classList.add('open');icons()
  }
+ const drawQs=(val,d)=>{
+  const users=people.filter(p=>norm(p.name).includes(norm(val))).slice(0,2)
+  const chans=(d.channels||[]).slice(0,3)
+  const vs=(d.results||[]).slice(0,5)
+  if(!users.length&&!chans.length&&!vs.length){
+   box.innerHTML='<p class="qs-empty">Aucun résultat pour « '+esc(val)+' »</p>'
+  }else{
+   box.innerHTML=
+    (users.length?'<div class="qs-group"><label>Membres</label>'+users.map(p=>b('profile/'+p.id,avatarContent(p)+'<span>'+esc(p.name)+'</span>','qs-item qs-user')).join('')+'</div>':'')+
+    (chans.length?'<div class="qs-group"><label>Chaînes</label>'+chans.map(c=>b('channel/'+c,icon('tv')+'<span>'+esc(c)+'</span>','qs-item')).join('')+'</div>':'')+
+    (vs.length?'<div class="qs-group"><label>Vidéos</label>'+vs.map(v=>b('video/'+v.id,img(v)+'<div><b>'+esc(v.title)+'</b><small>'+esc(v.channel)+(v.dur?' · '+esc(v.dur):'')+'</small></div>','qs-item qs-vid')).join('')+'</div>':'')+
+    b('qs-all/'+val,'Voir tous les résultats pour « '+esc(val)+' » →','qs-more')
+  }
+  box.classList.add('open');icons()
+ }
  inp.onfocus=showIdle
  inp.onkeydown=e=>{
   if(e.key==='Enter'){
    e.preventDefault()
    clearTimeout(qsTimer)
+   if(qsAbort){qsAbort.abort();qsAbort=null}
    box.classList.remove('open')
    inp.blur()
    submit(inp.form).catch(()=>notify('Enregistrement impossible.'))
@@ -1482,27 +1499,25 @@ function bindQuickSearch(){
   clearTimeout(qsTimer)
   const val=inp.value.trim()
   if(val.length<2){showIdle();return}
+  const nval=norm(val)
+  const cachedQs=qsClientCache.get(nval)
+  if(cachedQs){drawQs(val,cachedQs);return}
+  const localChans=(chanDirCache.get('|||')||[]).filter(c=>norm(c).includes(nval)).slice(0,3)
+  const localVids=vids.filter(v=>norm(v.title).includes(nval)||norm(v.channel).includes(nval)).slice(0,4)
+  if(localChans.length||localVids.length)drawQs(val,{channels:localChans,results:localVids})
   const cur=++qsSeq
   qsTimer=setTimeout(async()=>{
    try{
-    const d=await (await fetch('/api/search?'+new URLSearchParams({q:val,quick:1}))).json()
+    if(qsAbort)qsAbort.abort()
+    qsAbort=new AbortController()
+    const d=await (await fetch('/api/search?'+new URLSearchParams({q:val,quick:1}),{signal:qsAbort.signal})).json()
     if(cur!==qsSeq)return
     d.results.forEach(addIndex)
-    const users=people.filter(p=>norm(p.name).includes(norm(val))).slice(0,2)
-    const chans=(d.channels||[]).slice(0,3)
-    const vs=(d.results||[]).slice(0,5)
-    if(!users.length&&!chans.length&&!vs.length){
-     box.innerHTML='<p class="qs-empty">Aucun résultat pour « '+esc(val)+' »</p>'
-    }else{
-     box.innerHTML=
-      (users.length?'<div class="qs-group"><label>Membres</label>'+users.map(p=>b('profile/'+p.id,avatarContent(p)+'<span>'+esc(p.name)+'</span>','qs-item qs-user')).join('')+'</div>':'')+
-      (chans.length?'<div class="qs-group"><label>Chaînes</label>'+chans.map(c=>b('channel/'+c,icon('tv')+'<span>'+esc(c)+'</span>','qs-item')).join('')+'</div>':'')+
-      (vs.length?'<div class="qs-group"><label>Vidéos</label>'+vs.map(v=>b('video/'+v.id,img(v)+'<div><b>'+esc(v.title)+'</b><small>'+esc(v.channel)+(v.dur?' · '+esc(v.dur):'')+'</small></div>','qs-item qs-vid')).join('')+'</div>':'')+
-      b('qs-all/'+val,'Voir tous les résultats pour « '+esc(val)+' » →','qs-more')
-    }
-    box.classList.add('open');icons()
+    if(qsClientCache.size>60)qsClientCache.clear()
+    qsClientCache.set(nval,d)
+    drawQs(val,d)
    }catch{}
-  },200)
+  },90)
  }
 }
 document.onclick=e=>{
@@ -1553,6 +1568,14 @@ async function init(){
  me.channels=me.channels.map(n=>n==='Le Grand JD'?'LE GRAND JD':n)
  render()
  if(me.needsPseudo&&!isGuest()&&!dlg.open)openChoosePseudo()
+ if(!chanDirCache.has('|||'))setTimeout(()=>{
+  if(chanDirCache.has('|||'))return
+  fetch('/api/search?channel=&q=&filter=&theme=&sort=&page=0').then(r=>r.ok?r.json():null).then(d=>{
+   if(!d)return
+   if(d.channels?.length)chanDirCache.set('|||',d.channels)
+   exploreCache.set('|channel=&q=&filter=&theme=&sort=&page=0',{data:d,info:null,at:Date.now()})
+  }).catch(()=>{})
+ },1200)
 }
 init().catch(()=>main.innerHTML=empty('Chargement impossible. Actualise la page.'))
 onfocus=()=>{if(me&&!dlg.open&&document.activeElement.tagName!=='INPUT'&&Date.now()-lastInitAt>120000)init()}
