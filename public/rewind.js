@@ -389,8 +389,8 @@ window.RevuuRewind=(function(){
   const isYear=ws.mode==='year'
   const needsPlus=authInfo.cloud&&!p.plus
   if(needsPlus){
-   const ctas=p===me&&authInfo.stripe
-    ?btn('stripe-checkout/month','crown','1,99 € / mois','glass')+(authInfo.stripeYearly?btn('stripe-checkout/year','sparkles','17,99 € / an (2 mois offerts)','primary'):'')
+   const ctas=p===me
+    ?btn('plusinfo','crown','Découvrir les offres Revuu+ (dès 1,50 €/mois)','primary')
     :''
    return '<div class="rw-stage theme-'+(isYear?'gold':'lime')+'">'+
     '<div class="rw-topbar"><span class="rewind-brand">revuu</span><div class="rw-mode-switch">'+
