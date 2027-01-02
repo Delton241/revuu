@@ -176,9 +176,12 @@ function channelHeader(c,info){
  '</div></div>'+
  (info.topRated.length?'<div class="channel-top-rated"><h3>Mieux notées sur Revuu</h3>'+grid(info.topRated.map(x=>x.video))+'</div>':'')
 }
+const chanDirCache=new Map()
 async function explore(c,request){
  const term=norm(q)
- const params=new URLSearchParams({channel:c,q,filter,theme:c?'':theme,sort,page:limit/24-1})
+ const dirKey=c+'|'+q+'|'+filter+'|'+(c?'':theme)
+ const cachedChans=chanDirCache.get(dirKey)
+ const params=new URLSearchParams({channel:c,q,filter,theme:c?'':theme,sort,page:limit/24-1,...(cachedChans?{nochan:'1'}:{})})
  const cacheKey=c+'|'+params.toString()
  let data,info
  const hit=exploreCache.get(cacheKey)
@@ -191,6 +194,8 @@ async function explore(c,request){
   ])
   if(!response.ok)throw Error('Recherche indisponible')
   data=await response.json();info=chInfo
+  if(cachedChans)data.channels=cachedChans
+  else if(data.channels?.length){if(chanDirCache.size>16)chanDirCache.clear();chanDirCache.set(dirKey,data.channels)}
   if(exploreCache.size>12)exploreCache.delete(exploreCache.keys().next().value)
   exploreCache.set(cacheKey,{data,info,at:Date.now()})
  }
@@ -1524,7 +1529,10 @@ function openChoosePseudo(){
  const gallery='<div class="avatar-gallery">'+PRESET_AVATARS.map(([src,lbl])=>b('pick-avatar/'+src,'<img src="'+src+'" alt="'+esc(lbl)+'">','avatar-opt'+(me.avatar===src?' chosen':''),lbl)).join('')+'</div>'
  form('choosepseudo','Bienvenue sur Revuu !','<p class="muted" style="margin:0 0 12px">Choisis ton pseudo et ta mascotte (ton nom Google n’est jamais affiché).</p><div class="avatar-edit"><div class="profile-avatar" id="avatar-prev">'+avatarContent(me)+'</div><input type="hidden" name="avatar" id="avatar-val" value="'+esc(me.avatar||'')+'"></div>'+gallery+'<label>Ton pseudo<input name="value" required minlength="2" maxlength="30" placeholder="Ex. CineFan, Léo42…" autofocus></label>','C’est parti')
 }
+let lastInitAt=0
 async function init(){
+ lastInitAt=Date.now()
+ if(!me&&!main.innerHTML)main.innerHTML=skeletonGrid(10)
  if(location.hash.includes('access_token=')){
   const hp=new URLSearchParams(location.hash.slice(1))
   const at=hp.get('access_token'),rt=hp.get('refresh_token')||''
@@ -1547,4 +1555,4 @@ async function init(){
  if(me.needsPseudo&&!isGuest()&&!dlg.open)openChoosePseudo()
 }
 init().catch(()=>main.innerHTML=empty('Chargement impossible. Actualise la page.'))
-onfocus=()=>{if(me&&!dlg.open&&document.activeElement.tagName!=='INPUT')init()}
+onfocus=()=>{if(me&&!dlg.open&&document.activeElement.tagName!=='INPUT'&&Date.now()-lastInitAt>120000)init()}

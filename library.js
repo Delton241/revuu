@@ -131,7 +131,7 @@ function quickSearch(q){
  }
  return {channels,results}
 }
-function search({q,channel,filter,theme,page,sort,quick},me,users){
+function search({q,channel,filter,theme,page,sort,quick,nochan},me,users){
  if(quick)return quickSearch(q)
  checkVersion()
  const term=clean(q).slice(0,200), conditions=[], params=[]
@@ -202,7 +202,15 @@ function search({q,channel,filter,theme,page,sort,quick},me,users){
   if(cacheKey==='__all__')cached=counts
   else if(cacheKey)themeCache.set(cacheKey,counts)
  }
- const channels=[...new Set(counts.map(x=>x.channel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'))
+ let channels=[]
+ const channelCount=counts.length
+ if(nochan!=='1'){
+  if(cacheKey==='__all__'&&cached._sorted)channels=cached._sorted
+  else{
+   channels=[...new Set(counts.map(x=>x.channel).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'fr'))
+   if(cacheKey==='__all__')cached._sorted=channels
+  }
+ }
  const liveExtra=channel&&!q&&!filter?(liveByChan.get(String(channel))||[]):[]
  const total=counts.reduce((s,x)=>s+x.n,0)+liveExtra.length
  const start=Math.max(0,parseInt(page)||0)*24
@@ -220,7 +228,7 @@ function search({q,channel,filter,theme,page,sort,quick},me,users){
    results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start-liveExtra.length).map(hydrate)
   }
  }else results=lib.prepare(sql+' LIMIT 24 OFFSET ?').all(...params,start).map(hydrate)
- return {total,channels,results}
+ return {total,channels,channelCount,results}
 }
 const chanAgg=isNorm
  ?lib.prepare('SELECT cid,count(*) videoCount,coalesce(sum(seconds),0) totalSeconds FROM library WHERE cid=?')

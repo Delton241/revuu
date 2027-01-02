@@ -317,21 +317,31 @@ app.post('/api/report',async(req,res)=>{
  res.json({ok:true})
 })
 const featuredIds=['Ss6vLmLcCbU','j3VzaBcoDAI','kxFk5ubDTXw','qVZhwYupcg4','CnMLdZ_ql0U','vc0Zh1ksKc0','BwDhv2C8vH4','ioqIa5sTcUg','UgptF8QkDPs','8c_wsHwZeyw','AxpyNjD31qI','tqlO9KrD8vc','C6x8hMTs2g8']
-let cachedThemes=null,cachedThemesAt=0
+const baseVideoIds=new Set([...featuredIds,...catalog.slice(0,120).map(v=>v.id)])
+let cachedBaseState=null,cachedBaseAt=0
+function getBaseState(){
+ if(cachedBaseState&&Date.now()-cachedBaseAt<300000)return cachedBaseState
+ const discovery=spotlight.selection(library.sample,library.sampleLong)
+ const themes=channelsMeta.summary(library.indexedChannels())
+ const baseVideos=[...baseVideoIds].map(library.find).filter(Boolean).map(spotlight.decorate)
+ cachedBaseState={discovery,themes,baseVideos}
+ cachedBaseAt=Date.now()
+ return cachedBaseState
+}
 app.get('/api/state',async(req,res)=>{
  const people=CLOUD?[...(await cloudPeople())]:rows('profiles')
  if(CLOUD&&req.sb&&!people.some(p=>p.id===req.user.id))people.unshift(req.user)
- const ids=new Set([...featuredIds,...catalog.slice(0,120).map(v=>v.id)])
+ const {discovery,themes,baseVideos}=getBaseState()
+ const extraIds=new Set()
  for(const p of people){
-  for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)])ids.add(id)
+  for(const id of [...p.seen,...p.later,...p.fav,...p.likes,...p.logs.map(l=>l.id),...p.lists.flatMap(l=>l.ids)]){
+   if(!baseVideoIds.has(id))extraIds.add(id)
+  }
  }
- const videos=[...ids].map(library.find).filter(Boolean)
- const discovery=spotlight.selection(library.sample,library.sampleLong)
- if(!cachedThemes||Date.now()-cachedThemesAt>300000){cachedThemes=channelsMeta.summary(library.indexedChannels());cachedThemesAt=Date.now()}
- const themes=cachedThemes
+ const extraVideos=[...extraIds].map(library.find).filter(Boolean).map(spotlight.decorate)
  const pendingProposals=CLOUD?0:db.prepare("SELECT count(*) n FROM proposals WHERE state='pending'").get().n
  const safePeople=sanitizePeople(people,req.user.id)
- res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,stripeYearly:Boolean(STRIPE_KEY&&STRIPE_PRICE_YEARLY),email:req.user.email||''},people:safePeople,discovery,themes,pendingProposals,videos:videos.map(spotlight.decorate)})
+ res.json({id:CLOUD&&!req.sb?'':req.user.id,auth:{enabled:SB_ON,cloud:CLOUD,google:GOOGLE_ON,stripe:STRIPE_ON,stripeYearly:Boolean(STRIPE_KEY&&STRIPE_PRICE_YEARLY),email:req.user.email||''},people:safePeople,discovery,themes,pendingProposals,videos:[...baseVideos,...extraVideos]})
 })
 app.get('/api/search',async(req,res)=>{
  spotlight.load()
@@ -454,6 +464,39 @@ app.get('/u/:id',async(req,res)=>{
  const desc=p.seen.length+' vidéos vues · '+p.logs.length+' visionnages sur Revuu'+(p.bio?' — '+p.bio:'')
  res.type('html').send(ogPage(p.name+' sur Revuu',desc,'','profile/'+encodeURIComponent(p.id)))
 })
+const path=require('node:path')
+const gzAssetCache=new Map()
+const MIME={'.js':'application/javascript; charset=utf-8','.css':'text/css; charset=utf-8','.json':'application/json; charset=utf-8','.svg':'image/svg+xml'}
+function sendGzipStatic(rootDir,mountPrefix=''){
+ return (req,res,next)=>{
+  if(req.method!=='GET'||!/\bgzip\b/.test(req.headers['accept-encoding']||''))return next()
+  const rel=mountPrefix?(req.path.startsWith(mountPrefix)?req.path.slice(mountPrefix.length):null):req.path
+  if(!rel)return next()
+  const ext=path.extname(rel).toLowerCase()
+  if(!MIME[ext])return next()
+  const full=path.resolve(rootDir,rel.replace(/^\/+/,''))
+  if(!full.startsWith(path.resolve(rootDir)+path.sep))return next()
+  try{
+   const st=fs.statSync(full)
+   if(!st.isFile())return next()
+   const hit=gzAssetCache.get(full)
+   let buf
+   if(hit&&hit.m===st.mtimeMs)buf=hit.b
+   else{
+    buf=zlib.gzipSync(fs.readFileSync(full),{level:6})
+    if(gzAssetCache.size>64)gzAssetCache.clear()
+    gzAssetCache.set(full,{m:st.mtimeMs,b:buf})
+   }
+   res.set('Content-Type',MIME[ext])
+   res.set('Content-Encoding','gzip')
+   res.set('Vary','Accept-Encoding')
+   res.set('Cache-Control',req.query.v||mountPrefix?'public, max-age=604800':'public, max-age=300')
+   return res.send(buf)
+  }catch{return next()}
+ }
+}
+app.use(sendGzipStatic('node_modules/lucide/dist/umd','/icons'))
+app.use(sendGzipStatic('public'))
 app.use('/icons',express.static('node_modules/lucide/dist/umd',{maxAge:'30d'}))
 app.use('/fonts',express.static('node_modules/@fontsource-variable/manrope/files',{maxAge:'30d'}))
 app.use(express.static('public',{maxAge:'5m'}))
